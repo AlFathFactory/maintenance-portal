@@ -29,6 +29,16 @@ function ChainListPage({ archive }: { archive: boolean }) {
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
   const [scrap, setScrap] = useState<Chain | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const defaultStatus = archive ? 'scrapped' : 'active';
+  const activeFilterCount =
+    Number(!archive && status !== defaultStatus) +
+    Number(Boolean(legs)) +
+    Number(Boolean(from)) +
+    Number(Boolean(to)) +
+    Number(sortBy !== 'tag_no') +
+    Number(!ascending);
+  const hasCustomFilters = Boolean(search) || activeFilterCount > 0;
   const filter: ChainListFilter = {
     status: archive ? 'scrapped' : status || undefined,
     tagNo: search.trim() || undefined,
@@ -62,8 +72,18 @@ function ChainListPage({ archive }: { archive: boolean }) {
   function reset() {
     setPage(1);
   }
+  function clearFilters() {
+    setSearch('');
+    setStatus(defaultStatus);
+    setLegs('');
+    setSortBy('tag_no');
+    setAscending(true);
+    setFrom('');
+    setTo('');
+    reset();
+  }
   return (
-    <section className="hse-page chain-page" aria-labelledby="hse-page-title">
+    <section className="hse-page chain-page chain-list-page" aria-labelledby="hse-page-title">
       <div className="chain-heading">
         <div className="hse-page-heading">
           <span className="hse-page-kicker">{t('hse.title')}</span>
@@ -71,7 +91,8 @@ function ChainListPage({ archive }: { archive: boolean }) {
           <p>{t(archive ? 'chainUI.archiveIntro' : 'chainUI.inventoryIntro')}</p>
         </div>
         {isHSEEngineer && !archive && (
-          <Link className="chain-button chain-button-primary" to="/hse/chains/new">
+          <Link className="chain-button chain-button-primary chain-add-button" to="/hse/chains/new">
+            <span aria-hidden="true">＋</span>
             {t('chainUI.add')}
           </Link>
         )}
@@ -110,105 +131,129 @@ function ChainListPage({ archive }: { archive: boolean }) {
       )}
       <div className="chain-panel">
         <div className="chain-toolbar">
-          <label>
-            {t('chainUI.search')}
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                reset();
-              }}
-            />
-          </label>
-          {!archive && (
-            <label>
-              {t('chainUI.status')}
-              <select
-                value={status}
+          <div className="chain-search-row">
+            <label className="chain-search-field">
+              {t('chainUI.search')}
+              <input
+                type="search"
+                value={search}
                 onChange={(event) => {
-                  setStatus(event.target.value as ChainStatus | '');
+                  setSearch(event.target.value);
+                  reset();
+                }}
+              />
+            </label>
+            <button
+              className="chain-button chain-filter-toggle"
+              type="button"
+              aria-expanded={filtersOpen}
+              aria-controls="chain-advanced-filters"
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              {t('chainUI.filters')}
+              {activeFilterCount > 0 && (
+                <span className="chain-filter-count">{activeFilterCount}</span>
+              )}
+            </button>
+          </div>
+          <div
+            id="chain-advanced-filters"
+            className={`chain-advanced-filters${filtersOpen ? ' chain-advanced-filters-open' : ''}`}
+          >
+            {!archive && (
+              <label>
+                {t('chainUI.status')}
+                <select
+                  value={status}
+                  onChange={(event) => {
+                    setStatus(event.target.value as ChainStatus | '');
+                    reset();
+                  }}
+                >
+                  <option value="">{t('chainUI.all')}</option>
+                  <option value="active">{t('chainUI.active')}</option>
+                  <option value="scrapped">{t('chainUI.scrapped')}</option>
+                </select>
+              </label>
+            )}
+            <label>
+              {t('chainUI.legs')}
+              <select
+                value={legs}
+                onChange={(event) => {
+                  setLegs(event.target.value ? (Number(event.target.value) as ChainLegCount) : '');
                   reset();
                 }}
               >
-                <option value="">{t('chainUI.all')}</option>
-                <option value="active">{t('chainUI.active')}</option>
-                <option value="scrapped">{t('chainUI.scrapped')}</option>
+                <option value="">{t('chainUI.anyLegs')}</option>
+                {[1, 2, 3, 4].map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
               </select>
             </label>
+            {archive && (
+              <>
+                <label>
+                  {t('chainUI.from')}
+                  <input
+                    type="date"
+                    value={from}
+                    onChange={(event) => {
+                      setFrom(event.target.value);
+                      reset();
+                    }}
+                  />
+                </label>
+                <label>
+                  {t('chainUI.to')}
+                  <input
+                    type="date"
+                    min={from || undefined}
+                    value={to}
+                    onChange={(event) => {
+                      setTo(event.target.value);
+                      reset();
+                    }}
+                  />
+                </label>
+              </>
+            )}
+            <label>
+              {t('chainUI.sort')}
+              <select
+                value={sortBy}
+                onChange={(event) => {
+                  setSortBy(event.target.value as ChainListFilter['sortBy']);
+                  reset();
+                }}
+              >
+                <option value="tag_no">{t('chainUI.sortTag')}</option>
+                <option value="start_working_date">{t('chainUI.sortWorking')}</option>
+                <option value="created_at">{t('chainUI.sortCreated')}</option>
+                {archive && <option value="scrapping_date">{t('chainUI.sortScrapped')}</option>}
+              </select>
+            </label>
+            <label>
+              {t('chainUI.ascending')}
+              <select
+                value={ascending ? 'asc' : 'desc'}
+                onChange={(event) => {
+                  setAscending(event.target.value === 'asc');
+                  reset();
+                }}
+              >
+                <option value="asc">{t('chainUI.ascending')}</option>
+                <option value="desc">{t('chainUI.descending')}</option>
+              </select>
+            </label>
+          </div>
+          {hasCustomFilters && (
+            <button className="chain-clear-filters" type="button" onClick={clearFilters}>
+              {t('chainUI.clearFilters')}
+            </button>
           )}
-          <label>
-            {t('chainUI.legs')}
-            <select
-              value={legs}
-              onChange={(event) => {
-                setLegs(event.target.value ? (Number(event.target.value) as ChainLegCount) : '');
-                reset();
-              }}
-            >
-              <option value="">{t('chainUI.anyLegs')}</option>
-              {[1, 2, 3, 4].map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </label>
-          {archive && (
-            <>
-              <label>
-                {t('chainUI.from')}
-                <input
-                  type="date"
-                  value={from}
-                  onChange={(event) => {
-                    setFrom(event.target.value);
-                    reset();
-                  }}
-                />
-              </label>
-              <label>
-                {t('chainUI.to')}
-                <input
-                  type="date"
-                  min={from || undefined}
-                  value={to}
-                  onChange={(event) => {
-                    setTo(event.target.value);
-                    reset();
-                  }}
-                />
-              </label>
-            </>
-          )}
-          <label>
-            {t('chainUI.sort')}
-            <select
-              value={sortBy}
-              onChange={(event) => {
-                setSortBy(event.target.value as ChainListFilter['sortBy']);
-                reset();
-              }}
-            >
-              <option value="tag_no">{t('chainUI.sortTag')}</option>
-              <option value="start_working_date">{t('chainUI.sortWorking')}</option>
-              <option value="created_at">{t('chainUI.sortCreated')}</option>
-              {archive && <option value="scrapping_date">{t('chainUI.sortScrapped')}</option>}
-            </select>
-          </label>
-          <label>
-            {t('chainUI.ascending')}
-            <select
-              value={ascending ? 'asc' : 'desc'}
-              onChange={(event) => {
-                setAscending(event.target.value === 'asc');
-                reset();
-              }}
-            >
-              <option value="asc">{t('chainUI.ascending')}</option>
-              <option value="desc">{t('chainUI.descending')}</option>
-            </select>
-          </label>
         </div>
         {(list.isPending ||
           count.isPending ||
@@ -233,8 +278,14 @@ function ChainListPage({ archive }: { archive: boolean }) {
           count.data !== undefined &&
           (!archive || !ids.length || replacements.data) && (
             <>
-              <div className="chain-table-caption">
-                {t('chainUI.records', { count: count.data })}
+              <div className="chain-table-caption" role="status">
+                <span>{t('chainUI.records', { count: count.data })}</span>
+                {!archive && status && (
+                  <span className="chain-current-status">
+                    {t('chainUI.status')}:{' '}
+                    {t(status === 'active' ? 'chainUI.active' : 'chainUI.scrapped')}
+                  </span>
+                )}
               </div>
               {list.data.length === 0 ? (
                 <div className="chain-empty">
@@ -269,24 +320,36 @@ function ChainListPage({ archive }: { archive: boolean }) {
                         const successor = successors.get(chain.id);
                         return (
                           <tr key={chain.id}>
-                            <td data-label={t('chainUI.tag')}>
+                            <td className="chain-cell-tag" data-label={t('chainUI.tag')}>
                               <strong dir="auto">{chain.tag_no}</strong>
                             </td>
-                            <td data-label={t('chainUI.legs')}>{chain.number_of_legs}</td>
-                            <td data-label={t('chainUI.wll')}>{chain.working_load_limit_tons}</td>
-                            <td data-label={t('chainUI.length')}>{chain.length_m}</td>
-                            <td data-label={t('chainUI.startDate')}>
+                            <td className="chain-cell-spec" data-label={t('chainUI.legs')}>
+                              {chain.number_of_legs}
+                            </td>
+                            <td className="chain-cell-spec" data-label={t('chainUI.wll')}>
+                              {chain.working_load_limit_tons}
+                            </td>
+                            <td className="chain-cell-spec" data-label={t('chainUI.length')}>
+                              {chain.length_m}
+                            </td>
+                            <td className="chain-cell-date" data-label={t('chainUI.startDate')}>
                               {formatDate(chain.start_working_date)}
                             </td>
                             {archive ? (
                               <>
-                                <td data-label={t('chainUI.scrapDate')}>
+                                <td className="chain-cell-date" data-label={t('chainUI.scrapDate')}>
                                   {formatDate(chain.scrapping_date)}
                                 </td>
-                                <td data-label={t('chainUI.scrapReason')}>
+                                <td
+                                  className="chain-cell-wide"
+                                  data-label={t('chainUI.scrapReason')}
+                                >
                                   {chain.scrapping_reason || '—'}
                                 </td>
-                                <td data-label={t('chainUI.replacement')}>
+                                <td
+                                  className="chain-cell-wide"
+                                  data-label={t('chainUI.replacement')}
+                                >
                                   {successor ? (
                                     <Link to={chainPath(successor.id)}>
                                       {t('chainUI.replaced')}
@@ -297,13 +360,13 @@ function ChainListPage({ archive }: { archive: boolean }) {
                                 </td>
                               </>
                             ) : (
-                              <td data-label={t('chainUI.status')}>
+                              <td className="chain-cell-status" data-label={t('chainUI.status')}>
                                 <span className={`chain-status chain-status-${chain.status}`}>
                                   {chainStatus(chain, t)}
                                 </span>
                               </td>
                             )}
-                            <td data-label={t('chainUI.actions')}>
+                            <td className="chain-cell-actions" data-label={t('chainUI.actions')}>
                               <div className="chain-row-actions">
                                 <Link to={chainPath(chain.id)}>{t('chainUI.view')}</Link>
                                 {isHSEEngineer && chain.status === 'active' && (

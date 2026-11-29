@@ -530,6 +530,8 @@ export const ar = {
     empty: 'لم تُسجّل أي جنازير بعد.',
     noResults: 'لا توجد جنازير مطابقة للمرشحات.',
     search: 'البحث برقم الجنزير',
+    filters: 'المرشحات',
+    clearFilters: 'مسح المرشحات',
     status: 'الحالة',
     all: 'الكل',
     active: 'نشط',

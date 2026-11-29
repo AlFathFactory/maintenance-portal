@@ -542,6 +542,8 @@ export const en = {
     empty: 'No chains have been recorded yet.',
     noResults: 'No chains match these filters.',
     search: 'Search tag number',
+    filters: 'Filters',
+    clearFilters: 'Clear filters',
     status: 'Status',
     all: 'All',
     active: 'Active',
