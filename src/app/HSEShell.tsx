@@ -134,7 +134,9 @@ export function HSEShell() {
               <nav className="hse-breadcrumb" aria-label={t('hse.breadcrumb')}>
                 <span>{t('hse.shortName')}</span>
                 <span aria-hidden="true">/</span>
-                <span aria-current="page">{t(currentPage?.labelKey ?? 'app.notFound')}</span>
+                <span aria-current="page" title={t(currentPage?.labelKey ?? 'app.notFound')}>
+                  {t(currentPage?.labelKey ?? 'app.notFound')}
+                </span>
               </nav>
             </div>
           </div>
@@ -144,8 +146,25 @@ export function HSEShell() {
               {user?.email}
               <small>{t(hseRole === 'hse_engineer' ? 'hse.engineer' : 'hse.supervisor')}</small>
             </span>
-            <button className="text-button hse-logout" type="button" onClick={() => void logout()}>
-              {t('shell.logout')}
+            <button
+              className="text-button hse-logout"
+              type="button"
+              aria-label={t('shell.logout')}
+              onClick={() => void logout()}
+            >
+              <svg
+                className="hse-logout-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M10 17l5-5-5-5M15 12H3M12 3h6a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-6" />
+              </svg>
+              <span className="hse-logout-label">{t('shell.logout')}</span>
             </button>
           </div>
         </header>
