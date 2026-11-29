@@ -18,7 +18,11 @@ export function ReportingPeriodControl({
   function choose(next: PeriodPreset) {
     setPreset(next);
     setInvalid(false);
-    if (next === 'custom') return;
+    if (next === 'custom') {
+      setFrom(period.from ?? '');
+      setTo(period.to ?? '');
+      return;
+    }
     const value = resolvePeriod(next, {}, cairoToday());
     if (value) onChange(value);
   }
@@ -67,7 +71,13 @@ export function ReportingPeriodControl({
       )}
       {invalid && <p role="alert">{t('reportUI.invalidRange')}</p>}
       <span className="hse-period-active">
-        {period.from && period.to ? `${period.from} → ${period.to}` : t('reportUI.all')}
+        {period.from && period.to ? (
+          <bdi dir="ltr">
+            {period.from} → {period.to}
+          </bdi>
+        ) : (
+          t('reportUI.all')
+        )}
       </span>
     </div>
   );

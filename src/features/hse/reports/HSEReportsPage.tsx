@@ -28,11 +28,37 @@ import {
   inspectionStatus,
 } from '../inspections/inspectionPresentation';
 import { downloadCsv } from './exportCsv';
+import { HSEIcon } from '../HSEIcon';
+import type { HSEPageId } from '../navigation';
 import '../dashboard/dashboard.css';
 import './reports.css';
 
 type ReportType = 'inspections' | 'active' | 'scrapped' | 'replacements' | 'findings';
-const pageSize = 20;
+const reportTypes: { value: ReportType; icon: HSEPageId }[] = [
+  { value: 'inspections', icon: 'inspections' },
+  { value: 'active', icon: 'chains' },
+  { value: 'scrapped', icon: 'scrapped' },
+  { value: 'replacements', icon: 'chains' },
+  { value: 'findings', icon: 'reports' },
+];
+
+function ReportState({ message, loading = false }: { message: string; loading?: boolean }) {
+  return (
+    <div className={`hse-report-state${loading ? ' hse-report-loading' : ''}`} role="status">
+      <span className="hse-report-state-icon">
+        <HSEIcon name="reports" />
+      </span>
+      <p>{message}</p>
+      {loading && (
+        <div className="hse-report-skeleton" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function HSEReportsPage() {
   const { t } = useTranslation();
@@ -42,9 +68,14 @@ export function HSEReportsPage() {
   const [status, setStatus] = useState<InspectionStatus | ''>('');
   const [inspectorInput, setInspectorInput] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [filtersExpanded, setFiltersExpanded] = useState(
+    () => !window.matchMedia('(max-width: 700px)').matches,
+  );
   const isInspection = report === 'inspections';
   const isFindings = report === 'findings';
   const isChain = !isInspection && !isFindings;
+  const isSnapshot = report === 'active' || report === 'replacements';
   const validInspector = !inspectorInput.trim() || isUUID(inspectorInput.trim());
   const chainFilter: ChainListFilter = {
     status: report === 'active' ? 'active' : report === 'scrapped' ? 'scrapped' : undefined,
@@ -91,11 +122,18 @@ export function HSEReportsPage() {
     if (total !== undefined && page > pages) setPage(pages);
   }, [total, page, pages]);
   function changeReport(value: ReportType) {
+    if (value === report) return;
     setReport(value);
     setPage(1);
     setSearch('');
     setStatus('');
     setInspectorInput('');
+  }
+  function clearFilters() {
+    setSearch('');
+    setStatus('');
+    setInspectorInput('');
+    setPage(1);
   }
   function exportPage() {
     if (isInspection && validInspector && inspectionList.data) {
@@ -194,99 +232,212 @@ export function HSEReportsPage() {
       );
     }
   }
-  const errors = [
+  const activeQueries = [
     ...(isChain ? [chainList, chainCount, chainInspections] : []),
     ...(isInspection && validInspector ? [inspectionList, inspectionCount] : []),
     ...(isFindings ? [findingsData] : []),
-  ].filter((query) => query.isError);
+  ];
+  const errors = activeQueries.filter((query) => query.isError);
+  const refreshing = activeQueries.some((query) => query.isFetching);
+  const visibleCount = isInspection
+    ? validInspector && !inspectionList.isError
+      ? inspectionList.data?.length
+      : undefined
+    : !chainList.isError
+      ? chainList.data?.length
+      : undefined;
+  const countFailed = isInspection
+    ? inspectionCount.isError
+    : isChain
+      ? chainCount.isError
+      : findingsData.isError;
+  const displayTotal = countFailed ? undefined : total;
+  const filterCount =
+    Number(Boolean(search.trim())) +
+    Number(Boolean(status)) +
+    Number(Boolean(inspectorInput.trim()));
+  const canExport = isFindings
+    ? Boolean(findings) && !findingsData.isError && !findingsData.isFetching
+    : isInspection
+      ? validInspector &&
+        Boolean(inspectionList.data?.length) &&
+        !inspectionList.isError &&
+        !inspectionList.isFetching
+      : Boolean(chainList.data?.length) &&
+        !chainList.isError &&
+        !chainList.isFetching &&
+        !chainInspections.isFetching;
+  const checkpointTotal = findings
+    ? findings.OK + findings.Faulty + findings['N/A'] + findings.unanswered
+    : 0;
+  const findingMetrics = findings
+    ? [
+        { key: 'ok', label: t('reportUI.resultOK'), count: findings.OK },
+        { key: 'faulty', label: t('reportUI.resultFaulty'), count: findings.Faulty },
+        { key: 'na', label: t('reportUI.resultNA'), count: findings['N/A'] },
+        { key: 'unanswered', label: t('inspectionUI.unanswered'), count: findings.unanswered },
+      ]
+    : [];
   return (
     <section className="hse-page hse-reports" aria-labelledby="hse-page-title">
-      <div className="hse-page-heading">
-        <span className="hse-page-kicker">{t('hse.title')}</span>
-        <h1 id="hse-page-title">{t('reportUI.reports')}</h1>
-        <p>{t('reportUI.reportsIntro')}</p>
-      </div>
-      <div className="inspection-panel hse-report-toolbar">
-        <label>
-          {t('reportUI.reportType')}
-          <select
-            value={report}
-            onChange={(event) => changeReport(event.target.value as ReportType)}
+      <header className="hse-report-hero">
+        <div className="hse-page-heading">
+          <span className="hse-page-kicker">{t('hse.title')}</span>
+          <h1 id="hse-page-title">{t('reportUI.reports')}</h1>
+          <p>{t('reportUI.reportsIntro')}</p>
+        </div>
+        <button
+          className="inspection-button hse-report-refresh"
+          type="button"
+          disabled={refreshing || (isInspection && !validInspector)}
+          onClick={() =>
+            activeQueries.forEach((query) => {
+              if (query === chainInspections && !chainIds.length) return;
+              void query.refetch();
+            })
+          }
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
           >
-            {(['inspections', 'active', 'scrapped', 'replacements', 'findings'] as const).map(
-              (value) => (
-                <option key={value} value={value}>
-                  {t(`reportUI.type_${value}`)}
-                </option>
-              ),
-            )}
-          </select>
-        </label>
-        <ReportingPeriodControl
-          period={period}
-          onChange={(value) => {
-            setPeriod(value);
-            setPage(1);
-          }}
-        />
-        <p className="hse-report-note">
-          {report === 'active' || report === 'replacements'
-            ? t('reportUI.snapshotIgnoresPeriod')
-            : t('reportUI.periodMetric')}{' '}
-          · {t('reportUI.timezone', { zone: reportingTimeZone })}
-        </p>
-      </div>
-      {!isFindings && (
-        <div className="inspection-panel hse-report-filters">
-          <label>
-            {t('inspectionUI.search')}
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
+            <path d="M20 7v5h-5M4 17v-5h5" />
+            <path d="M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1" />
+          </svg>
+          {refreshing ? t('inspectionUI.refreshing') : t('approvalUI.refresh')}
+        </button>
+      </header>
+      <fieldset className="hse-report-picker">
+        <legend>{t('reportUI.reportType')}</legend>
+        <div className="hse-report-options">
+          {reportTypes.map(({ value, icon }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={report === value}
+              className="hse-report-option"
+              onClick={() => changeReport(value)}
+            >
+              <span className="hse-report-option-icon">
+                <HSEIcon name={icon} />
+              </span>
+              <span>{t(`reportUI.type_${value}`)}</span>
+              <span className="hse-report-option-dot" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <details
+        className="inspection-panel hse-report-controls"
+        open={filtersExpanded}
+        onToggle={(event) => setFiltersExpanded(event.currentTarget.open)}
+      >
+        <summary className="hse-report-controls-heading">
+          <div>
+            <h2>{t('reportUI.filters')}</h2>
+            <p>{t(`reportUI.description_${report}`)}</p>
+          </div>
+          <span className="hse-report-filter-toggle">
+            {filterCount > 0 && <span className="hse-report-filter-count">{filterCount}</span>}
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
+        </summary>
+        <div className="hse-report-controls-body">
+          {filterCount > 0 && (
+            <button type="button" className="hse-report-reset" onClick={clearFilters}>
+              {t('reportUI.clearFilters')} <span>{filterCount}</span>
+            </button>
+          )}
+          <div hidden={isSnapshot}>
+            <ReportingPeriodControl
+              period={period}
+              onChange={(value) => {
+                setPeriod(value);
                 setPage(1);
               }}
             />
-          </label>
-          {isInspection && (
-            <>
+          </div>
+          <p className="hse-report-scope-note">
+            <span aria-hidden="true">ⓘ</span>
+            {isSnapshot ? t('reportUI.snapshotIgnoresPeriod') : t('reportUI.periodMetric')}{' '}
+            <span className="hse-report-timezone">
+              {t('reportUI.timezone', { zone: reportingTimeZone })}
+            </span>
+          </p>
+          {!isFindings && (
+            <div className="hse-report-filters">
               <label>
-                {t('inspectionUI.status')}
-                <select
-                  value={status}
-                  onChange={(event) => {
-                    setStatus(event.target.value as InspectionStatus | '');
-                    setPage(1);
-                  }}
-                >
-                  <option value="">{t('inspectionUI.allStatuses')}</option>
-                  {(['draft', 'pending_approval', 'approved'] as const).map((value) => (
-                    <option key={value} value={value}>
-                      {inspectionStatus(value, t)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {t('approvalUI.inspectorFilter')}
+                {t('inspectionUI.search')}
                 <input
-                  type="text"
-                  value={inspectorInput}
+                  type="search"
+                  placeholder={t(
+                    isInspection ? 'reportUI.searchInspections' : 'reportUI.searchChains',
+                  )}
+                  value={search}
                   onChange={(event) => {
-                    setInspectorInput(event.target.value);
+                    setSearch(event.target.value);
                     setPage(1);
                   }}
-                  dir="ltr"
                 />
               </label>
-              {inspectorInput.trim() && !isUUID(inspectorInput.trim()) && (
-                <p role="alert">{t('approvalUI.invalidInspector')}</p>
+              {isInspection && (
+                <>
+                  <label>
+                    {t('inspectionUI.status')}
+                    <select
+                      value={status}
+                      onChange={(event) => {
+                        setStatus(event.target.value as InspectionStatus | '');
+                        setPage(1);
+                      }}
+                    >
+                      <option value="">{t('inspectionUI.allStatuses')}</option>
+                      {(['draft', 'pending_approval', 'approved'] as const).map((value) => (
+                        <option key={value} value={value}>
+                          {inspectionStatus(value, t)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {t('approvalUI.inspectorFilter')}
+                    <input
+                      type="text"
+                      placeholder={t('reportUI.inspectorPlaceholder')}
+                      aria-invalid={!validInspector}
+                      aria-describedby={!validInspector ? 'report-inspector-error' : undefined}
+                      value={inspectorInput}
+                      onChange={(event) => {
+                        setInspectorInput(event.target.value);
+                        setPage(1);
+                      }}
+                      dir="ltr"
+                    />
+                  </label>
+                  {inspectorInput.trim() && !isUUID(inspectorInput.trim()) && (
+                    <p id="report-inspector-error" className="hse-report-validation" role="alert">
+                      {t('approvalUI.invalidInspector')}
+                    </p>
+                  )}
+                </>
               )}
-            </>
+            </div>
           )}
         </div>
-      )}
+      </details>
       {errors.map((query, index) => (
         <ErrorMessage
           key={index}
@@ -294,24 +445,68 @@ export function HSEReportsPage() {
           retry={() => void query.refetch()}
         />
       ))}
-      <div className="inspection-panel">
-        <div className="hse-section-head">
+      <div className="hse-report-overview" aria-label={t('reportUI.reportOverview')}>
+        <div className="hse-report-stat">
+          <span>{t('reportUI.matchingRecords')}</span>
+          <strong>{displayTotal ?? '—'}</strong>
+          <small>{t(`reportUI.type_${report}`)}</small>
+        </div>
+        <div className="hse-report-stat">
+          <span>{t(isFindings ? 'reportUI.checkpoints' : 'reportUI.visibleRecords')}</span>
+          <strong>
+            {isFindings
+              ? findings && !findingsData.isError
+                ? checkpointTotal
+                : '—'
+              : (visibleCount ?? '—')}
+          </strong>
+          <small>{t(isFindings ? 'reportUI.inSelectedPeriod' : 'reportUI.visiblePageOnly')}</small>
+        </div>
+        <div className="hse-report-stat hse-report-stat-scope">
+          <span>{t('reportUI.reportScope')}</span>
+          <strong>{t(isSnapshot ? 'reportUI.currentSnapshot' : 'reportUI.period')}</strong>
+          <small>
+            {isSnapshot ? (
+              t('reportUI.allLifecycleRecords')
+            ) : period.from && period.to ? (
+              <bdi>
+                {formatDate(period.from)} – {formatDate(period.to)}
+              </bdi>
+            ) : (
+              t('reportUI.all')
+            )}
+          </small>
+        </div>
+      </div>
+      <section
+        className="inspection-panel hse-report-results"
+        aria-labelledby="report-results-title"
+      >
+        <div className="hse-section-head hse-report-results-heading">
           <div>
-            <h2>{t(`reportUI.type_${report}`)}</h2>
-            <p>{total !== undefined ? t('inspectionUI.records', { count: total }) : '—'}</p>
+            <h2 id="report-results-title">{t(`reportUI.type_${report}`)}</h2>
+            <p aria-live="polite">
+              {displayTotal !== undefined
+                ? t('inspectionUI.records', { count: displayTotal })
+                : '—'}
+              {refreshing && ` · ${t('inspectionUI.refreshing')}`}
+            </p>
           </div>
           <button
-            className="inspection-button"
+            className="inspection-button inspection-primary hse-report-export"
             type="button"
-            disabled={
-              isFindings
-                ? !findings || findingsData.isError
-                : isInspection
-                  ? !validInspector || !inspectionList.data || inspectionList.isError
-                  : !chainList.data || chainList.isError
-            }
+            disabled={!canExport}
             onClick={exportPage}
           >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+            </svg>
             {isFindings ? t('reportUI.exportSummary') : t('reportUI.exportPage')}
           </button>
         </div>
@@ -319,10 +514,10 @@ export function HSEReportsPage() {
           !inspectionList.isError &&
           (validInspector ? (
             inspectionList.isPending ? (
-              <p role="status">{t('inspectionUI.loading')}</p>
+              <ReportState message={t('inspectionUI.loading')} loading />
             ) : inspectionList.data?.length ? (
               <div className="inspection-table-wrap">
-                <table className="inspection-table">
+                <table className="inspection-table" aria-label={t(`reportUI.type_${report}`)}>
                   <thead>
                     <tr>
                       <th>{t('inspectionUI.chainTag')}</th>
@@ -337,23 +532,33 @@ export function HSEReportsPage() {
                     {inspectionList.data.map((row) => (
                       <tr key={row.id}>
                         <td data-label={t('inspectionUI.chainTag')}>
-                          <strong dir="auto">{row.chain_tag_snapshot}</strong>
+                          <Link className="hse-report-tag" to={inspectionPath(row.id)} dir="auto">
+                            {row.chain_tag_snapshot}
+                          </Link>
                         </td>
                         <td data-label={t('inspectionUI.chainId')}>
-                          <span dir="ltr">{row.chain_id.slice(0, 8)}</span>
+                          <span className="hse-report-id" dir="ltr" title={row.chain_id}>
+                            {row.chain_id.slice(0, 8)}
+                          </span>
                         </td>
                         <td data-label={t('inspectionUI.date')}>
                           {formatDate(row.inspection_date)}
                         </td>
                         <td data-label={t('inspectionUI.status')}>
-                          {inspectionStatus(row.status, t)}
+                          <span className={`inspection-badge inspection-badge-${row.status}`}>
+                            {inspectionStatus(row.status, t)}
+                          </span>
                         </td>
                         <td data-label={t('approvalUI.findings')}>
-                          {t('reportUI.openForFindings')}
+                          <Link className="hse-report-findings-link" to={inspectionPath(row.id)}>
+                            {t('reportUI.openForFindings')}
+                          </Link>
                         </td>
                         <td data-label={t('chainUI.actions')}>
-                          <Link to={inspectionPath(row.id)}>{t('chainUI.view')}</Link> ·{' '}
-                          <Link to={chainPath(row.chain_id)}>{t('inspectionUI.chain')}</Link>
+                          <div className="hse-report-row-actions">
+                            <Link to={inspectionPath(row.id)}>{t('chainUI.view')}</Link>
+                            <Link to={chainPath(row.chain_id)}>{t('inspectionUI.chain')}</Link>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -361,18 +566,18 @@ export function HSEReportsPage() {
                 </table>
               </div>
             ) : (
-              <p>{t('inspectionUI.noResults')}</p>
+              <ReportState message={t('reportUI.emptyHint')} />
             )
           ) : (
-            <p role="alert">{t('approvalUI.invalidInspector')}</p>
+            <ReportState message={t('reportUI.fixFilters')} />
           ))}
         {isChain &&
           !chainList.isError &&
           (chainList.isPending ? (
-            <p role="status">{t('inspectionUI.loading')}</p>
+            <ReportState message={t('inspectionUI.loading')} loading />
           ) : chainList.data?.length ? (
             <div className="inspection-table-wrap">
-              <table className="inspection-table">
+              <table className="inspection-table" aria-label={t(`reportUI.type_${report}`)}>
                 <thead>
                   <tr>
                     <th>{t('inspectionUI.chainTag')}</th>
@@ -393,10 +598,14 @@ export function HSEReportsPage() {
                   {chainList.data.map((row) => (
                     <tr key={row.id}>
                       <td data-label={t('inspectionUI.chainTag')}>
-                        <strong dir="auto">{row.tag_no}</strong>
+                        <Link className="hse-report-tag" to={chainPath(row.id)} dir="auto">
+                          {row.tag_no}
+                        </Link>
                       </td>
                       <td data-label={t('inspectionUI.chainId')}>
-                        <span dir="ltr">{row.id.slice(0, 8)}</span>
+                        <span className="hse-report-id" dir="ltr" title={row.id}>
+                          {row.id.slice(0, 8)}
+                        </span>
                       </td>
                       <td data-label={t('chainUI.legs')}>{row.number_of_legs}</td>
                       <td data-label={t('chainUI.wll')}>{row.working_load_limit_tons}</td>
@@ -405,7 +614,9 @@ export function HSEReportsPage() {
                         {formatDate(row.start_working_date)}
                       </td>
                       <td data-label={t('chainUI.status')}>
-                        {t(row.status === 'active' ? 'chainUI.active' : 'chainUI.scrapped')}
+                        <span className={`hse-report-chain-status hse-report-chain-${row.status}`}>
+                          {t(row.status === 'active' ? 'chainUI.active' : 'chainUI.scrapped')}
+                        </span>
                       </td>
                       {report !== 'active' && (
                         <td data-label={t('chainUI.scrapDate')}>
@@ -430,16 +641,14 @@ export function HSEReportsPage() {
                         {chainInspections.data?.[row.id] ?? '—'}
                       </td>
                       <td data-label={t('chainUI.actions')}>
-                        <Link to={chainPath(row.id)}>{t('chainUI.view')}</Link>
-                        {row.replaces_chain_id && (
-                          <>
-                            {' '}
-                            ·{' '}
+                        <div className="hse-report-row-actions">
+                          <Link to={chainPath(row.id)}>{t('chainUI.view')}</Link>
+                          {row.replaces_chain_id && (
                             <Link to={chainPath(row.replaces_chain_id)}>
                               {t('reportUI.predecessor')}
                             </Link>
-                          </>
-                        )}
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -447,56 +656,104 @@ export function HSEReportsPage() {
               </table>
             </div>
           ) : (
-            <p>{t('reportUI.noChains')}</p>
+            <ReportState message={t('reportUI.emptyHint')} />
           ))}
         {isFindings &&
           !findingsData.isError &&
           (findingsData.isPending ? (
-            <p role="status">{t('inspectionUI.loading')}</p>
+            <ReportState message={t('inspectionUI.loading')} loading />
+          ) : findingsData.data?.total === 0 ? (
+            <ReportState message={t('reportUI.noActivity')} />
           ) : findings ? (
             <div className="hse-report-findings">
               <p>{t('reportUI.findingsPopulation', { count: findingsData.data?.total ?? 0 })}</p>
-              <div className="hse-findings-grid">
-                <div>
-                  <strong>{findings.OK}</strong>
-                  <span>OK</span>
-                </div>
-                <div>
-                  <strong>{findings.Faulty}</strong>
-                  <span>Faulty</span>
-                </div>
-                <div>
-                  <strong>{findings['N/A']}</strong>
-                  <span>N/A</span>
-                </div>
-                <div>
-                  <strong>{findings.unanswered}</strong>
-                  <span>{t('inspectionUI.unanswered')}</span>
-                </div>
+              <h3>{t('reportUI.findingsDistribution')}</h3>
+              <div className="hse-report-distribution" aria-hidden="true">
+                {findingMetrics.map((metric) => (
+                  <span
+                    key={metric.key}
+                    className={`hse-finding-${metric.key}`}
+                    style={{
+                      width: `${checkpointTotal ? (metric.count / checkpointTotal) * 100 : 0}%`,
+                    }}
+                  />
+                ))}
               </div>
-              <p>{t('reportUI.faultyDistinct', { count: findings.faultyInspections })}</p>
-              <Link to="/hse/inspections">{t('reportUI.openHistory')}</Link>
+              <div className="hse-findings-grid">
+                {findingMetrics.map((metric) => (
+                  <div key={metric.key} className={`hse-finding-card hse-finding-${metric.key}`}>
+                    <span>{metric.label}</span>
+                    <strong>{metric.count}</strong>
+                    <small>
+                      {t('reportUI.shareOfCheckpoints', {
+                        percent: checkpointTotal
+                          ? Math.round((metric.count / checkpointTotal) * 100)
+                          : 0,
+                      })}
+                    </small>
+                  </div>
+                ))}
+              </div>
+              <div className="hse-report-findings-footer">
+                <p>{t('reportUI.faultyDistinct', { count: findings.faultyInspections })}</p>
+                <Link className="inspection-button" to="/hse/inspections">
+                  {t('reportUI.openHistory')}
+                </Link>
+              </div>
             </div>
           ) : (
-            <p>
-              {t('reportUI.findingsUnavailable', {
+            <ReportState
+              message={t('reportUI.findingsUnavailable', {
                 limit: findingsData.data?.inspectionLimit ?? 500,
               })}
-            </p>
+            />
           ))}
-        {!isFindings && total !== undefined && (
-          <div className="inspection-pagination">
-            <span>{t('inspectionUI.page', { page, pages })}</span>
-            <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              {t('inspectionUI.previous')}
-            </button>
-            <button type="button" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-              {t('inspectionUI.next')}
-            </button>
+        {!isFindings && displayTotal !== undefined && visibleCount !== undefined && (
+          <div className="hse-report-pagination">
+            <p>
+              {t('reportUI.showingRecords', {
+                from: displayTotal && visibleCount ? (page - 1) * pageSize + 1 : 0,
+                to: Math.min((page - 1) * pageSize + (visibleCount ?? 0), displayTotal),
+                total: displayTotal,
+              })}
+            </p>
+            <label>
+              {t('reportUI.rowsPerPage')}
+              <select
+                value={pageSize}
+                onChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setPage(1);
+                }}
+              >
+                {[10, 20, 50].map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <nav className="inspection-pagination" aria-label={t('reportUI.pagination')}>
+              <button
+                type="button"
+                disabled={page <= 1 || refreshing}
+                onClick={() => setPage(page - 1)}
+              >
+                {t('inspectionUI.previous')}
+              </button>
+              <span>{t('inspectionUI.page', { page, pages })}</span>
+              <button
+                type="button"
+                disabled={page >= pages || refreshing}
+                onClick={() => setPage(page + 1)}
+              >
+                {t('inspectionUI.next')}
+              </button>
+            </nav>
           </div>
         )}
-      </div>
-      <p className="hse-report-note">
+      </section>
+      <p className="hse-report-note hse-report-footnote">
         {t('reportUI.exportScope')} {t('approvalUI.administrativeNote')}
       </p>
     </section>
