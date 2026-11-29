@@ -301,6 +301,158 @@
   display: grid;
   gap: 0.35rem;
 }
+.inspection-create-page {
+  max-width: 920px;
+  margin-inline: auto;
+}
+.inspection-create-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #d2e2df;
+  border-radius: 0.65rem;
+  background: #fff;
+  font-weight: 700;
+}
+.inspection-create-page .inspection-create {
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.8rem);
+  border-radius: 1rem;
+  box-shadow: 0 8px 28px #103e3c0a;
+}
+.inspection-create-page form {
+  display: grid;
+  gap: 1.6rem;
+}
+.inspection-create-step {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.inspection-create-step + .inspection-create-step {
+  padding-top: 1.5rem;
+  border-top: 1px solid #e1ebe9;
+}
+.inspection-create-step-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.inspection-create-step-heading > span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: #e1f4ee;
+  color: #0b776c;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+.inspection-create-page .inspection-create-step-heading h2 {
+  margin: 0;
+  color: #173e45;
+  font-size: 1.1rem;
+}
+.inspection-create-page .inspection-chain-picker {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.inspection-create-page .inspection-chain-picker label,
+.inspection-create-page .inspection-create-grid label {
+  min-width: 0;
+  color: #41656a;
+  font-size: 0.83rem;
+}
+.inspection-create-page .inspection-chain-picker input,
+.inspection-create-page .inspection-chain-picker select,
+.inspection-create-page .inspection-create-grid input {
+  min-height: 48px;
+  border-color: #bdd5d1;
+  border-radius: 0.65rem;
+  background: #fbfdfc;
+  font-size: 1rem;
+}
+.inspection-create-page .inspection-chain-picker select {
+  cursor: pointer;
+}
+.inspection-create-page .inspection-pagination {
+  justify-content: flex-start;
+  gap: 0.6rem;
+  margin-top: 0;
+}
+.inspection-create-page .inspection-pagination button {
+  min-height: 44px;
+  padding-inline: 1rem;
+}
+.inspection-create-page .inspection-chain-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid #cfe5df;
+  border-radius: 0.8rem;
+  background: #f1faf7;
+}
+.inspection-create-page .inspection-chain-summary > span {
+  color: #375e62;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.inspection-create-page .inspection-chain-tag,
+.inspection-create-page .inspection-chain-id {
+  grid-column: 1 / -1;
+}
+.inspection-create-page .inspection-chain-tag {
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid #cfe5df;
+  color: #174c4b;
+  font-size: 1.2rem;
+}
+.inspection-create-page .inspection-chain-id {
+  color: #678384;
+  font-size: 0.68rem;
+}
+.inspection-create-page .inspection-create-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+.inspection-checklist-version {
+  align-content: center;
+  padding: 0.75rem 1rem;
+  border: 1px solid #dce9e6;
+  border-radius: 0.65rem;
+  background: #f7fbfa;
+  color: #41656a;
+  font-size: 0.83rem;
+}
+.inspection-checklist-version strong {
+  color: #173e45;
+  font-size: 1rem;
+}
+.inspection-create-page .inspection-form-actions {
+  padding-top: 1.2rem;
+  border-top: 1px solid #e1ebe9;
+}
+.inspection-create-page .inspection-form-actions .inspection-button {
+  min-height: 48px;
+  min-width: 180px;
+}
+@media (max-width: 680px) {
+  .inspection-create-page .inspection-chain-picker,
+  .inspection-create-page .inspection-create-grid {
+    grid-template-columns: 1fr;
+  }
+  .inspection-create-page .inspection-chain-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inspection-create-page .inspection-form-actions .inspection-button {
+    width: 100%;
+  }
+}
 .inspection-notice,
 .inspection-help {
   margin: 0;
