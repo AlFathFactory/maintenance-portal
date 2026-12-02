@@ -6,6 +6,66 @@ import type {
 } from '../../../domain/hse';
 import type { HSERole } from '../../auth/hseMembership';
 import { HSEError } from '../../../services/hse/errors';
+import type { HSEChecklistVersion } from '../../../domain/hseChecklist';
+import { isUUID } from '../../../services/hse/validation';
+
+/** Only the fields the renderer needs; both legacy rows and generic projections fit. */
+export interface ChecklistDisplayItem {
+  id: string;
+  check_text_en: string;
+  check_text_ar?: string | null;
+  description_en?: string | null;
+  description_ar?: string | null;
+}
+
+export interface ChecklistDisplaySection {
+  id: string;
+  name_en: string;
+  name_ar: string;
+  description_en?: string | null;
+  description_ar?: string | null;
+  items: ChecklistDisplayItem[];
+}
+
+export function checklistText(
+  english: string | null | undefined,
+  arabic: string | null | undefined,
+  language: string,
+): string {
+  return (
+    (language === 'ar' ? arabic?.trim() : english?.trim()) ||
+    (language === 'ar' ? english?.trim() : arabic?.trim()) ||
+    ''
+  );
+}
+
+export function resolveChecklistVersion(
+  versions: HSEChecklistVersion[],
+  requested: string | null,
+): HSEChecklistVersion | null {
+  if (requested !== null) {
+    return isUUID(requested)
+      ? (versions.find((version) => version.id.toLowerCase() === requested.toLowerCase()) ?? null)
+      : null;
+  }
+  const ordered = [...versions].sort(
+    (a, b) => b.version_number - a.version_number || a.id.localeCompare(b.id),
+  );
+  return (
+    ordered.find((version) => version.state === 'published') ??
+    ordered.find((version) => version.state === 'draft') ??
+    ordered[0] ??
+    null
+  );
+}
+
+export function checklistDate(value: string | null, language: string, t: TFunction): string {
+  if (!value || !Number.isFinite(Date.parse(value))) return t('checklistDetails.noDate');
+  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en-GB', {
+    dateStyle: 'medium',
+    timeZone: 'Africa/Cairo',
+  }).format(new Date(value));
+}
 
 export function selectedVersion(
   versions: ChecklistVersion[],

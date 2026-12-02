@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ChecklistItem, ChecklistSectionWithItems } from '../../../domain/hse';
+import { checklistText, type ChecklistDisplaySection } from './checklistModel';
 
-interface Props {
-  sections: ChecklistSectionWithItems[];
+interface Props<Section extends ChecklistDisplaySection> {
+  sections: Section[];
   editable?: boolean;
-  onAddItem?(section: ChecklistSectionWithItems): void;
-  onEditSection?(section: ChecklistSectionWithItems): void;
-  onDeleteSection?(section: ChecklistSectionWithItems): void;
-  onEditItem?(item: ChecklistItem): void;
-  onDeleteItem?(item: ChecklistItem): void;
+  onAddItem?(section: Section): void;
+  onEditSection?(section: Section): void;
+  onDeleteSection?(section: Section): void;
+  onEditItem?(item: Section['items'][number]): void;
+  onDeleteItem?(item: Section['items'][number]): void;
 }
 
-export function ChecklistContent({
+export function ChecklistContent<Section extends ChecklistDisplaySection>({
   sections,
   editable = false,
   onAddItem,
@@ -20,7 +20,7 @@ export function ChecklistContent({
   onDeleteSection,
   onEditItem,
   onDeleteItem,
-}: Props) {
+}: Props<Section>) {
   return (
     <div className="checklist-sections">
       {sections.map((section, index) => (
@@ -40,7 +40,7 @@ export function ChecklistContent({
   );
 }
 
-function SectionView({
+function SectionView<Section extends ChecklistDisplaySection>({
   section,
   number,
   editable,
@@ -49,10 +49,11 @@ function SectionView({
   onDeleteSection,
   onEditItem,
   onDeleteItem,
-}: Omit<Props, 'sections'> & { section: ChecklistSectionWithItems; number: number }) {
+}: Omit<Props<Section>, 'sections'> & { section: Section; number: number }) {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(true);
-  const name = i18n.language === 'ar' ? section.name_ar : section.name_en;
+  const name = checklistText(section.name_en, section.name_ar, i18n.language);
+  const description = checklistText(section.description_en, section.description_ar, i18n.language);
   const contentId = `checklist-section-${section.id}`;
   return (
     <section className="checklist-section" aria-labelledby={`checklist-heading-${section.id}`}>
@@ -60,7 +61,14 @@ function SectionView({
         <div className="checklist-section-main">
           <span className="checklist-section-number">{number}</span>
           <div>
-            <h2 id={`checklist-heading-${section.id}`}>{name}</h2>
+            <h2 id={`checklist-heading-${section.id}`} dir="auto">
+              {name}
+            </h2>
+            {description && (
+              <p className="checklist-content-description" dir="auto">
+                {description}
+              </p>
+            )}
             <small>{t('checklistUI.itemCount', { count: section.items.length })}</small>
           </div>
         </div>
@@ -103,8 +111,13 @@ function SectionView({
                 <span className="checklist-item-number">
                   {number}.{index + 1}
                 </span>
-                <span className="checklist-item-text" lang="en" dir="ltr">
-                  {item.check_text_en}
+                <span className="checklist-item-text" dir="auto">
+                  {checklistText(item.check_text_en, item.check_text_ar, i18n.language)}
+                  {(item.description_en || item.description_ar) && (
+                    <small className="checklist-content-description" dir="auto">
+                      {checklistText(item.description_en, item.description_ar, i18n.language)}
+                    </small>
+                  )}
                 </span>
                 {editable && (
                   <span className="checklist-item-actions">

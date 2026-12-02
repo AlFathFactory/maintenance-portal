@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import type { HSEChecklistLibraryItem } from '../../../domain/hseChecklist';
 
 export function ChecklistCard({ checklist }: { checklist: HSEChecklistLibraryItem }) {
@@ -68,6 +69,9 @@ export function ChecklistCard({ checklist }: { checklist: HSEChecklistLibraryIte
             ? t('checklistLibrary.draftCounts')
             : null}
       </small>
+      <Link className="checklist-view-link" to={`/hse/checklist/${checklist.template_id}`}>
+        {t('checklistDetails.view')}
+      </Link>
     </article>
   );
 }

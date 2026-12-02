@@ -5,12 +5,18 @@ import { createHashRouter, RouterProvider } from 'react-router-dom';
 import { HSEShell } from '../../../src/app/HSEShell';
 import { RequireHSE } from '../../../src/features/auth/RequireHSE';
 import { ChecklistManagementPage } from '../../../src/features/hse/checklist/ChecklistManagementPage';
+import { ChecklistDetailsPage } from '../../../src/features/hse/checklist/ChecklistDetailsPage';
+import { ChecklistContent } from '../../../src/features/hse/checklist/ChecklistContent';
+import type { ChecklistSectionWithItems } from '../../../src/domain/hse';
 import { ToastProvider } from '../../../src/shared/ui/ToastProvider';
 import type {
   HSEChecklistLibraryFilter,
   HSEChecklistLibraryItem,
   HSEChecklistCreateInput,
   HSEChecklistCreateResult,
+  HSEChecklistTemplate,
+  HSEChecklistVersion,
+  HSEChecklistVersionDetails,
 } from '../../../src/domain/hseChecklist';
 import type { HSERole } from '../../../src/features/auth/hseMembership';
 import { HSEError, type HSEErrorCode } from '../../../src/services/hse/errors';
@@ -31,14 +37,219 @@ const role: HSERole | null =
       ? 'hse_supervisor'
       : 'hse_engineer';
 export function useAuth() {
+  const snapshot = React.useSyncExternalStore(
+    (listener) => {
+      authListeners.add(listener);
+      return () => {
+        authListeners.delete(listener);
+      };
+    },
+    () => authSnapshot,
+  );
   return {
-    user: role ? { id: 'member', email: 'hse@example.test' } : null,
-    hseRole: role,
+    ...snapshot,
     isAdmin: false,
     error: null,
     loading: false,
     signOut: async () => {},
   };
+}
+let authSnapshot = {
+  user: role ? { id: 'member', email: 'hse@example.test' } : null,
+  hseRole: role,
+};
+const authListeners = new Set<() => void>();
+
+const detailIds = {
+  template: '00000000-0000-4000-8000-000000000001',
+  otherTemplate: '00000000-0000-4000-8000-000000000002',
+  archived: '11111111-1111-4111-8111-111111111111',
+  published: '22222222-2222-4222-8222-222222222222',
+  draft: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  otherVersion: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  createdTemplate: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  createdVersion: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+};
+type DetailStage = 'template' | 'versions' | 'content';
+const detailMode = options.get('detail');
+const detailFailures = new Map<DetailStage, HSEErrorCode>();
+const detailDelays = new Map<DetailStage, number>();
+for (const stage of ['template', 'versions', 'content'] as const) {
+  if (detailMode === `error-${stage}`) detailFailures.set(stage, 'FORBIDDEN');
+  if (detailMode === `loading-${stage}`) detailDelays.set(stage, 60_000);
+}
+async function detailResponse<T>(method: DetailStage, id: string, value: T): Promise<T> {
+  window.checklistLibraryTest.detailCalls.push({ method, id });
+  const delay = detailDelays.get(method);
+  if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+  const failure = detailFailures.get(method);
+  if (failure) throw new HSEError(failure, { cause: 'sensitive database diagnostic' });
+  return value;
+}
+const timestamp = '2026-12-01T10:00:00Z';
+function detailVersions(templateId: string): HSEChecklistVersion[] {
+  if (detailMode === 'noVersions') return [];
+  const versions: HSEChecklistVersion[] = [
+    [detailIds.draft, 3, 'draft'],
+    [detailIds.published, 2, 'published'],
+    [detailIds.archived, 1, 'archived'],
+  ].map(([id, number, state]) => ({
+    id: String(id),
+    template_id: templateId,
+    version_number: Number(number),
+    state: state === 'draft' ? 'draft' : state === 'published' ? 'published' : 'archived',
+    created_at: timestamp,
+    created_by: null,
+    published_by: null,
+    published_at: state === 'draft' ? null : timestamp,
+    legacy_chain_version: null,
+  }));
+  if (templateId === detailIds.createdTemplate)
+    return [{ ...versions[0], id: detailIds.createdVersion, version_number: 1 }];
+  if (templateId !== detailIds.template) return [{ ...versions[1], id: detailIds.otherVersion }];
+  if (detailMode === 'legacy')
+    return versions
+      .filter((v) => v.version_number < 3)
+      .map((v) => ({
+        ...v,
+        state: v.version_number === 1 ? 'published' : 'draft',
+        legacy_chain_version: v.version_number,
+        published_at: v.version_number === 1 ? timestamp : null,
+      }));
+  if (detailMode === 'noPublished') versions[1].state = 'archived';
+  if (detailMode === 'archived')
+    versions.forEach((version) => {
+      version.state = 'archived';
+    });
+  if (detailMode === 'missingDates')
+    return versions.map((version) => ({ ...version, created_at: '', published_at: null }));
+  if (detailMode === 'foreignList')
+    versions.unshift({
+      ...versions[1],
+      id: detailIds.otherVersion,
+      template_id: detailIds.otherTemplate,
+    });
+  return versions;
+}
+function detailContent(versionId: string): HSEChecklistVersionDetails | null {
+  if (detailMode === 'contentMissing') return null;
+  const templateId =
+    versionId === detailIds.createdVersion
+      ? detailIds.createdTemplate
+      : versionId === detailIds.otherVersion
+        ? detailIds.otherTemplate
+        : detailIds.template;
+  const version = detailVersions(templateId).find((version) => version.id === versionId);
+  if (!version) return null;
+  const sections: HSEChecklistVersionDetails['sections'] = [
+    {
+      id: 'd1111111-1111-4111-8111-111111111111',
+      section_key: 'condition',
+      sort_order: 1,
+      name_en: 'Condition',
+      name_ar: 'الحالة',
+      description_en: 'Check equipment condition.',
+      description_ar: null,
+      items: [
+        {
+          id: 'e1111111-1111-4111-8111-111111111111',
+          check_text_en: 'Inspect hook',
+          check_text_ar: 'افحص الخطاف',
+          sort_order: 1,
+          description_en: 'Look for damage.',
+          description_ar: 'ابحث عن التلف.',
+        },
+        {
+          id: 'e2222222-2222-4222-8222-222222222222',
+          check_text_en: 'Inspect latch',
+          check_text_ar: null,
+          sort_order: 2,
+          description_en: null,
+          description_ar: null,
+        },
+      ],
+    },
+    {
+      id: 'd2222222-2222-4222-8222-222222222222',
+      section_key: 'identification',
+      sort_order: 2,
+      name_en: 'Identification',
+      name_ar: 'بيانات التعريف',
+      description_en: null,
+      description_ar: null,
+      items: [
+        {
+          id: 'e3333333-3333-4333-8333-333333333333',
+          check_text_en: 'Read tag',
+          check_text_ar: 'اقرأ البطاقة',
+          sort_order: 1,
+          description_en: null,
+          description_ar: null,
+        },
+      ],
+    },
+  ];
+  if (version.version_number === 3) sections.splice(1);
+  if (version.version_number === 3) sections[0].items.splice(1);
+  if (detailMode === 'empty') sections.splice(0);
+  if (templateId === detailIds.createdTemplate) sections.splice(0);
+  if (detailMode === 'emptySection') sections[1].items.splice(0);
+  if (detailMode === 'long') {
+    sections[0].name_en = 'LongSectionName'.repeat(20);
+    sections[0].name_ar = 'اسمقسمطويل'.repeat(20);
+    sections[0].items[0].check_text_en = 'LongCheckpointText'.repeat(30);
+    sections[0].items[0].check_text_ar = 'نصفحصطويل'.repeat(30);
+  }
+  return {
+    template_id: detailMode === 'foreignContent' ? detailIds.otherTemplate : templateId,
+    template_code: 'chain_sling',
+    name_en: 'Chain inspection',
+    name_ar: 'فحص السلاسل',
+    version_id: detailMode === 'wrongVersionContent' ? detailIds.otherVersion : versionId,
+    version_number: version.version_number,
+    state: version.state,
+    legacy_chain_version: version.legacy_chain_version,
+    is_active: templateId === detailIds.template,
+    sections,
+  };
+}
+
+const legacySections: ChecklistSectionWithItems[] = [
+  {
+    id: 'legacy-section',
+    template_version: 1,
+    section_key: 'legacy',
+    sort_order: 1,
+    name_en: 'Legacy section',
+    name_ar: 'قسم قديم',
+    created_at: timestamp,
+    items: [
+      {
+        id: 'legacy-item',
+        section_id: 'legacy-section',
+        template_version: 1,
+        check_text_en: 'Legacy checkpoint',
+        sort_order: 1,
+        created_at: timestamp,
+      },
+    ],
+  },
+];
+function LegacyRenderer() {
+  return (
+    <section className="checklist-page">
+      <ChecklistContent
+        sections={legacySections}
+        editable
+        onEditSection={(section) => {
+          window.checklistLibraryTest.legacyActions.push(`section:${section.template_version}`);
+        }}
+        onEditItem={(item) => {
+          window.checklistLibraryTest.legacyActions.push(`item:${item.template_version}`);
+        }}
+      />
+    </section>
+  );
 }
 
 const rows: HSEChecklistLibraryItem[] = Array.from({ length: 26 }, (_, index) => ({
@@ -71,6 +282,33 @@ let releaseCreation: (() => void) | undefined;
 let delay = options.get('mode') === 'loading' ? 60_000 : 0;
 let emptyLater = options.get('mode') === 'outOfRange';
 export const hseChecklistRepository = {
+  async getChecklistTemplate(id: string): Promise<HSEChecklistTemplate | null> {
+    const row = rows.find((row) => row.template_id === id);
+    return detailResponse(
+      'template',
+      id,
+      !row || detailMode === 'missing'
+        ? null
+        : {
+            id,
+            code: row.code,
+            name_en: detailMode === 'long' ? 'LongChecklistName'.repeat(20) : row.name_en,
+            name_ar: detailMode === 'long' ? 'اسمقائمةطويل'.repeat(20) : row.name_ar,
+            description_en: row.description_en,
+            description_ar: detailMode === 'fallbackDescriptions' ? null : row.description_ar,
+            is_active: row.is_active,
+            created_at: timestamp,
+            updated_at: timestamp,
+            created_by: null,
+          },
+    );
+  },
+  async listChecklistVersions(id: string) {
+    return detailResponse('versions', id, detailVersions(id));
+  },
+  async getChecklistVersionDetails(id: string) {
+    return detailResponse('content', id, detailContent(id));
+  },
   async createChecklist(input: HSEChecklistCreateInput): Promise<HSEChecklistCreateResult> {
     window.checklistLibraryTest.createCalls.push(input);
     await creationHold;
@@ -81,7 +319,7 @@ export const hseChecklistRepository = {
     }
     const result = {
       template_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      version_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      version_id: detailIds.createdVersion,
     };
     rows.push({
       ...input,
@@ -120,6 +358,20 @@ export const hseChecklistRepository = {
 };
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 window.checklistLibraryTest = {
+  ids: detailIds,
+  detailCalls: [],
+  legacyActions: [],
+  setDetailFailure(stage, code) {
+    if (code) detailFailures.set(stage, code);
+    else detailFailures.delete(stage);
+  },
+  setAuth(nextRole) {
+    authSnapshot = {
+      user: nextRole ? { id: 'member', email: 'hse@example.test' } : null,
+      hseRole: nextRole,
+    };
+    authListeners.forEach((listener) => listener());
+  },
   calls: [],
   createCalls: [],
   setCreateFailure(code) {
@@ -147,6 +399,11 @@ window.checklistLibraryTest = {
 declare global {
   interface Window {
     checklistLibraryTest: {
+      ids: typeof detailIds;
+      detailCalls: { method: DetailStage; id: string }[];
+      legacyActions: string[];
+      setDetailFailure(stage: DetailStage, code: HSEErrorCode | null): void;
+      setAuth(role: HSERole | null): void;
       calls: HSEChecklistLibraryFilter[];
       createCalls: HSEChecklistCreateInput[];
       setCreateFailure(code: HSEErrorCode | null): void;
@@ -165,11 +422,15 @@ const router = createHashRouter([
       {
         path: '/hse',
         element: <HSEShell />,
-        children: [{ path: 'checklist', element: <ChecklistManagementPage /> }],
+        children: [
+          { path: 'checklist', element: <ChecklistManagementPage /> },
+          { path: 'checklist/:templateId', element: <ChecklistDetailsPage /> },
+        ],
       },
     ],
   },
   { path: '/access-denied', element: <p>Access denied</p> },
+  { path: '/legacy-renderer', element: <LegacyRenderer /> },
 ]);
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={client}>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import type {
@@ -89,6 +90,12 @@ export function ChecklistManagementPage() {
           </span>
           <span dir="ltr">{created.input.code}</span>
           <small>{t('checklistCreate.createdDraft')}</small>
+          <Link
+            className="checklist-view-link"
+            to={`/hse/checklist/${created.result.template_id}?versionId=${created.result.version_id}`}
+          >
+            {t('checklistDetails.view')}
+          </Link>
         </div>
       )}
       <div className="checklist-library-filters">
@@ -148,7 +155,6 @@ export function ChecklistManagementPage() {
               </div>
             ) : (
               <>
-                <p className="checklist-library-hint">{t('checklistLibrary.detailsDeferred')}</p>
                 <div className="checklist-library-grid">
                   {list.data.map((checklist) => (
                     <ChecklistCard key={checklist.template_id} checklist={checklist} />

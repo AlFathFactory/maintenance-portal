@@ -39,6 +39,11 @@ const ChecklistManagementPage = lazy(() =>
     default: module.ChecklistManagementPage,
   })),
 );
+const ChecklistDetailsPage = lazy(() =>
+  import('../features/hse/checklist/ChecklistDetailsPage').then((module) => ({
+    default: module.ChecklistDetailsPage,
+  })),
+);
 const InspectionsPage = lazy(() =>
   import('../features/hse/inspections/InspectionsPage').then((module) => ({
     default: module.InspectionsPage,
@@ -142,6 +147,7 @@ const router = createHashRouter(
           <Route path="chains/:id" element={<ChainDetailsPage />} />
           <Route path="scrapped" element={<ScrappedChainsPage />} />
           <Route path="checklist" element={<ChecklistManagementPage />} />
+          <Route path="checklist/:templateId" element={<ChecklistDetailsPage />} />
           <Route path="inspections" element={<InspectionsPage />} />
           <Route path="inspections/new" element={<InspectionCreatePage />} />
           <Route path="inspections/:id/edit" element={<InspectionFormPage />} />

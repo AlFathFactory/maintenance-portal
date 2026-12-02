@@ -45,10 +45,7 @@ test('library renders independent templates, versions, current counts and nullab
   await expect(missing.locator('.checklist-card-versions .checklist-badge')).toHaveCount(0);
   await expect(missing.locator('dd')).toHaveText(['0', '0']);
   await expect(cards(page).nth(3).getByText('Content counts for the Draft version.')).toBeVisible();
-  await expect(
-    page.getByText('Checklist details will be available in a future update.'),
-  ).toBeVisible();
-  await expect(cards(page).getByRole('link')).toHaveCount(0);
+  await expect(cards(page).getByRole('link', { name: 'View Checklist' })).toHaveCount(12);
   await expect(cards(page).getByRole('button')).toHaveCount(0);
   const calls = await page.evaluate(() => window.checklistLibraryTest.calls);
   expect(calls).toEqual([{ search: null, active: null, limit: 12, offset: 0 }]);
@@ -456,6 +453,19 @@ test('successful creation trims data, refreshes the library and shows a checklis
   await expect(cards(page).getByText('Draft V1')).toBeVisible();
   await expect(cards(page).locator('dd')).toHaveText(['0', '0']);
   await expect(page).toHaveURL(/#\/hse\/checklist$/);
+  const ids = await page.evaluate(() => window.checklistLibraryTest.ids);
+  await expect(
+    page.locator('.checklist-created-summary').getByRole('link', { name: 'View Checklist' }),
+  ).toHaveAttribute(
+    'href',
+    `#/hse/checklist/${ids.createdTemplate}?versionId=${ids.createdVersion}`,
+  );
+  await page
+    .locator('.checklist-created-summary')
+    .getByRole('link', { name: 'View Checklist' })
+    .click();
+  await expect(page.getByText('This version does not contain any sections yet.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('ZZZ daily checklist');
 });
 
 test('creation works from an empty library with null optional descriptions', async ({ page }) => {

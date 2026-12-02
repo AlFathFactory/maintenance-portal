@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 test('anonymous visitors cannot open protected HSE or Maintenance routes', async ({ page }) => {
-  for (const route of ['#/hse', '#/hse/approvals', '#/dashboard']) {
+  for (const route of [
+    '#/hse',
+    '#/hse/approvals',
+    '#/hse/checklist/00000000-0000-4000-8000-000000000001',
+    '#/dashboard',
+  ]) {
     await page.goto(`/${route}`);
     await expect(page).toHaveURL(/#\/access-denied$/);
     await expect(page.locator('main.access-page')).toBeVisible();
