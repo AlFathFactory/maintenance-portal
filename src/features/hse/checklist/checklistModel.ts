@@ -41,6 +41,7 @@ export function assertUniqueSectionKey(
 
 export function checklistError(cause: unknown, t: TFunction): string {
   if (cause instanceof HSEError) {
+    if (cause.code === 'UNAUTHORIZED') return t('checklistUI.sessionExpired');
     if (cause.code === 'INVALID_INPUT') return t('checklistUI.invalid');
     if (cause.code === 'DUPLICATE_RECORD') return t('checklistUI.duplicateOrder');
     if (cause.code === 'IMMUTABLE_RECORD' || cause.code === 'FORBIDDEN')
