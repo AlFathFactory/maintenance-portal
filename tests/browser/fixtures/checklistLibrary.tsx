@@ -9,6 +9,8 @@ import { ToastProvider } from '../../../src/shared/ui/ToastProvider';
 import type {
   HSEChecklistLibraryFilter,
   HSEChecklistLibraryItem,
+  HSEChecklistCreateInput,
+  HSEChecklistCreateResult,
 } from '../../../src/domain/hseChecklist';
 import type { HSERole } from '../../../src/features/auth/hseMembership';
 import { HSEError, type HSEErrorCode } from '../../../src/services/hse/errors';
@@ -18,6 +20,8 @@ import '../../../src/app/AppShell.css';
 import '../../../src/features/hse/hse.css';
 import '../../../src/shared/styles/buttons.css';
 import '../../../src/shared/styles/components.css';
+import '../../../src/shared/styles/modal.css';
+import '../../../src/shared/styles/forms.css';
 
 const options = new URLSearchParams(location.search);
 const role: HSERole | null =
@@ -59,25 +63,51 @@ if (options.get('mode') === 'long') {
   rows[0].description_en = 'Long equipment checklist description. '.repeat(30);
   rows[0].description_ar = 'وصف طويل لقائمة فحص المعدات. '.repeat(30);
 }
+if (options.get('mode') === 'empty') rows.splice(0);
 let failure: HSEErrorCode | null = options.get('mode') === 'error' ? 'FORBIDDEN' : null;
+let createFailure: HSEErrorCode | null = null;
+let creationHold: Promise<void> | null = null;
+let releaseCreation: (() => void) | undefined;
 let delay = options.get('mode') === 'loading' ? 60_000 : 0;
 let emptyLater = options.get('mode') === 'outOfRange';
 export const hseChecklistRepository = {
+  async createChecklist(input: HSEChecklistCreateInput): Promise<HSEChecklistCreateResult> {
+    window.checklistLibraryTest.createCalls.push(input);
+    await creationHold;
+    if (createFailure)
+      throw new HSEError(createFailure, { cause: 'sensitive database diagnostic' });
+    if (rows.some((row) => row.code.toLowerCase() === input.code.toLowerCase())) {
+      throw new HSEError('DUPLICATE_RECORD');
+    }
+    const result = {
+      template_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      version_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    };
+    rows.push({
+      ...input,
+      template_id: result.template_id,
+      description_en: input.description_en ?? null,
+      description_ar: input.description_ar ?? null,
+      is_active: true,
+      latest_version: 1,
+      draft_version: 1,
+      published_version: null,
+      section_count: 0,
+      point_count: 0,
+      total_count: rows.length + 1,
+    });
+    return result;
+  },
   async listChecklistTemplates(filter: HSEChecklistLibraryFilter = {}) {
     window.checklistLibraryTest.calls.push(filter);
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     if (failure) throw new HSEError(failure, { cause: 'sensitive database diagnostic' });
     const search = filter.search?.toLowerCase() ?? '';
-    const matched =
-      options.get('mode') === 'empty'
-        ? []
-        : rows.filter(
-            (row) =>
-              (filter.active == null || row.is_active === filter.active) &&
-              [row.code, row.name_en, row.name_ar].some((value) =>
-                value.toLowerCase().includes(search),
-              ),
-          );
+    const matched = rows.filter(
+      (row) =>
+        (filter.active == null || row.is_active === filter.active) &&
+        [row.code, row.name_en, row.name_ar].some((value) => value.toLowerCase().includes(search)),
+    );
     if (emptyLater && filter.offset) {
       emptyLater = false;
       rows.splice(12);
@@ -91,6 +121,19 @@ export const hseChecklistRepository = {
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 window.checklistLibraryTest = {
   calls: [],
+  createCalls: [],
+  setCreateFailure(code) {
+    createFailure = code;
+  },
+  holdCreation() {
+    creationHold = new Promise<void>((resolve) => {
+      releaseCreation = resolve;
+    });
+  },
+  releaseCreation() {
+    releaseCreation?.();
+    creationHold = null;
+  },
   setFailure(code) {
     failure = code;
   },
@@ -105,6 +148,10 @@ declare global {
   interface Window {
     checklistLibraryTest: {
       calls: HSEChecklistLibraryFilter[];
+      createCalls: HSEChecklistCreateInput[];
+      setCreateFailure(code: HSEErrorCode | null): void;
+      holdCreation(): void;
+      releaseCreation(): void;
       setFailure(code: HSEErrorCode | null): void;
       setDelay(value: number): void;
       refresh(): Promise<void>;

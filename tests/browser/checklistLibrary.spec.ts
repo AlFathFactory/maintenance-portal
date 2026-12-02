@@ -225,21 +225,15 @@ for (const code of ['UNAUTHORIZED', 'UNKNOWN_ERROR'] as const) {
   });
 }
 
-test('Engineer and Supervisor stay read-only in FE-04 and anonymous access is protected', async ({
+test('creation is Engineer-only while Supervisor and anonymous restrictions remain protected', async ({
   page,
 }) => {
   await openLibrary(page);
-  await expect(
-    page.getByText('Checklist creation will be available in a future update.'),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: /Create|Edit|Publish|Duplicate|Delete/ }),
-  ).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Create Checklist', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Edit|Publish|Duplicate|Delete/ })).toHaveCount(0);
   await openLibrary(page, '?role=supervisor');
   await expect(cards(page)).toHaveCount(12);
-  await expect(
-    page.getByText('Checklist creation will be available in a future update.'),
-  ).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: /Create|Edit|Publish|Duplicate|Delete/ }),
   ).toHaveCount(0);
@@ -248,6 +242,7 @@ test('Engineer and Supervisor stay read-only in FE-04 and anonymous access is pr
   await openLibrary(page, '?role=anonymous');
   await expect(page.getByText('Access denied', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.checklistLibraryTest.calls)).toEqual([]);
+  expect(await page.evaluate(() => window.checklistLibraryTest.createCalls)).toEqual([]);
 });
 
 for (const width of [375, 768, 1366]) {
@@ -281,6 +276,265 @@ for (const width of [375, 768, 1366]) {
           fullPage: width !== 375,
         });
       }
+    }
+  });
+}
+
+async function openCreateDialog(page: Page) {
+  await page.getByRole('button', { name: 'Create Checklist', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create New Checklist', exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+async function fillChecklist(page: Page, code = 'new_checklist') {
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Checklist Name — English').fill('New checklist');
+  await dialog.getByLabel('Checklist Name — Arabic').fill('قائمة فحص جديدة');
+  await dialog.getByLabel('Checklist Code').fill(code);
+  return dialog;
+}
+
+test('create dialog reuses focus trapping, Cancel and Escape without changing library filters', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await expect(cards(page)).toHaveCount(12);
+  await page.getByLabel('Checklist status').selectOption('inactive');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  const dialog = await openCreateDialog(page);
+  const name = dialog.getByLabel('Checklist Name — English');
+  await expect(name).toBeFocused();
+  await expect(dialog.getByRole('textbox')).toHaveCount(5);
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Create Checklist', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Create Checklist', exact: true })).toBeFocused();
+  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await expect(page.getByLabel('Checklist status')).toHaveValue('inactive');
+  await openCreateDialog(page);
+  await name.fill('Discarded value');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await openCreateDialog(page);
+  await expect(name).toHaveValue('');
+  expect(await page.evaluate(() => window.checklistLibraryTest.createCalls)).toEqual([]);
+});
+
+test('required and whitespace-only fields are rejected and errors update after correction', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  const dialog = await openCreateDialog(page);
+  await dialog.getByRole('button', { name: 'Create Checklist', exact: true }).click();
+  await expect(dialog.getByText('This field is required.', { exact: true })).toHaveCount(3);
+  for (const label of ['Checklist Name — English', 'Checklist Name — Arabic', 'Checklist Code']) {
+    await dialog.getByLabel(label).fill('   ');
+  }
+  await dialog.getByRole('button', { name: 'Create Checklist', exact: true }).click();
+  await expect(dialog.getByText('This field is required.', { exact: true })).toHaveCount(3);
+  expect(await page.evaluate(() => window.checklistLibraryTest.createCalls)).toEqual([]);
+  await fillChecklist(page);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(dialog.getByLabel('Checklist Code')).toHaveAttribute('aria-invalid', 'false');
+});
+
+test('code validation follows the existing validator without silently changing codes', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await openCreateDialog(page);
+  const dialog = await fillChecklist(page);
+  for (const code of ['invalid-code', 'UPPER_CODE', '1bad', 'a', 'has space', 'كود']) {
+    await dialog.getByLabel('Checklist Code').fill(code);
+    await dialog.getByRole('button', { name: 'Create Checklist', exact: true }).click();
+    await expect(dialog.locator('#create-checklist-code-error')).toBeVisible();
+    await expect(dialog.getByLabel('Checklist Code')).toHaveValue(code);
+  }
+  expect(await page.evaluate(() => window.checklistLibraryTest.createCalls)).toEqual([]);
+});
+
+test('backend length limits reject overflow and accept Unicode names at the boundary', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  const dialog = await openCreateDialog(page);
+  await dialog.getByLabel('Checklist Name — English').fill('x'.repeat(201));
+  await dialog.getByLabel('Checklist Name — Arabic').fill('س'.repeat(201));
+  await dialog.getByLabel('Checklist Code').fill('a'.repeat(81));
+  await dialog.getByLabel('Description — English (optional)').fill('x'.repeat(4001));
+  await dialog.getByLabel('Description — Arabic (optional)').fill('س'.repeat(4001));
+  await dialog.getByRole('button', { name: 'Create Checklist', exact: true }).click();
+  await expect(dialog.getByText('Use no more than 200 characters.', { exact: true })).toHaveCount(
+    2,
+  );
+  await expect(dialog.getByText('Use no more than 4,000 characters.', { exact: true })).toHaveCount(
+    2,
+  );
+  await expect(dialog.locator('#create-checklist-code-error')).toBeVisible();
+  expect(await page.evaluate(() => window.checklistLibraryTest.createCalls)).toEqual([]);
+  await dialog.getByLabel('Checklist Name — English').fill('😀'.repeat(200));
+  await dialog.getByLabel('Checklist Name — Arabic').fill('س'.repeat(200));
+  await dialog.getByLabel('Checklist Code').fill('a'.repeat(80));
+  await dialog.getByLabel('Description — English (optional)').fill('x'.repeat(4000));
+  await dialog.getByLabel('Description — Arabic (optional)').fill('س'.repeat(4000));
+  await dialog.getByRole('button', { name: 'Create Checklist', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.checklistLibraryTest.createCalls.length)).toBe(1);
+});
+
+test('pending creation prevents duplicate submissions, Escape, backdrop, Close and Cancel', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await openCreateDialog(page);
+  const dialog = await fillChecklist(page);
+  await page.evaluate(() => window.checklistLibraryTest.holdCreation());
+  await dialog.locator('form').evaluate((form) => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  await expect(
+    dialog.getByRole('button', { name: 'Creating checklist…', exact: true }),
+  ).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+  await expect(dialog.getByLabel('Checklist Code')).toHaveAttribute('readonly', '');
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.locator('.modal-backdrop').click({ position: { x: 2, y: 2 } });
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => window.checklistLibraryTest.createCalls.length)).toBe(1);
+  await expect(page.locator('.toast')).toHaveCount(0);
+  await page.evaluate(() => window.checklistLibraryTest.releaseCreation());
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.toast')).toHaveText('Checklist created successfully.');
+});
+
+test('successful creation trims data, refreshes the library and shows a checklist beyond page one', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await expect(cards(page)).toHaveCount(12);
+  await page.getByRole('searchbox').fill('checklist');
+  await expect(page.getByText('Matching checklists: 25')).toBeVisible();
+  await page.getByLabel('Checklist status').selectOption('inactive');
+  await expect(page.getByText('Matching checklists: 13')).toBeVisible();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await openCreateDialog(page);
+  const dialog = await fillChecklist(page, '  zzz_daily  ');
+  await dialog.getByLabel('Checklist Name — English').fill('  ZZZ daily checklist  ');
+  await dialog.getByLabel('Checklist Name — Arabic').fill('  قائمة الفحص اليومية  ');
+  await dialog.getByLabel('Description — English (optional)').fill('  First line\nSecond line  ');
+  await dialog.getByLabel('Description — Arabic (optional)').fill('   ');
+  await dialog.getByRole('button', { name: 'Create Checklist', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.toast')).toHaveText('Checklist created successfully.');
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  await expect(page.getByLabel('Checklist status')).toHaveValue('');
+  await expect(page.getByText('Page 1 of 3')).toBeVisible();
+  await expect(page.getByText('Matching checklists: 27')).toBeVisible();
+  await expect(page.locator('.checklist-created-summary')).toContainText('ZZZ daily checklist');
+  await expect(page.locator('.checklist-created-summary')).toContainText('zzz_daily');
+  await expect(page.locator('.checklist-created-summary')).not.toContainText('aaaaaaaa-aaaa');
+  await expect(cards(page).getByRole('heading', { name: 'ZZZ daily checklist' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.checklistLibraryTest.createCalls)).toEqual([
+    {
+      code: 'zzz_daily',
+      name_en: 'ZZZ daily checklist',
+      name_ar: 'قائمة الفحص اليومية',
+      description_en: 'First line\nSecond line',
+      description_ar: null,
+    },
+  ]);
+  await page.getByRole('searchbox').fill('zzz_daily');
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page).getByText('Draft V1')).toBeVisible();
+  await expect(cards(page).locator('dd')).toHaveText(['0', '0']);
+  await expect(page).toHaveURL(/#\/hse\/checklist$/);
+});
+
+test('creation works from an empty library with null optional descriptions', async ({ page }) => {
+  await openLibrary(page, '?mode=empty');
+  await expect(page.getByText('No checklists have been created yet.')).toBeVisible();
+  await openCreateDialog(page);
+  const dialog = await fillChecklist(page);
+  await dialog.getByRole('button', { name: 'Create Checklist', exact: true }).click();
+  await expect(cards(page)).toHaveCount(1);
+  expect(await page.evaluate(() => window.checklistLibraryTest.createCalls[0])).toMatchObject({
+    description_en: null,
+    description_ar: null,
+  });
+});
+
+for (const [code, message] of [
+  ['DUPLICATE_RECORD', 'A checklist with this code already exists.'],
+  ['FORBIDDEN', 'You do not have permission to do this.'],
+  ['UNAUTHORIZED', 'Your session has expired. Sign in again to view checklists.'],
+  ['NETWORK_ERROR', 'Could not reach the server. Check your connection and try again.'],
+  ['SUPABASE_UNAVAILABLE', 'Supabase connection is not configured.'],
+  ['INVALID_INPUT', 'Enter valid, nonempty values.'],
+  ['UNKNOWN_ERROR', 'The checklist action failed. Try again.'],
+] as const) {
+  test(`creation ${code} preserves form values, shows a safe error and allows retry`, async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await openCreateDialog(page);
+    const dialog = await fillChecklist(page);
+    await page.evaluate((code) => window.checklistLibraryTest.setCreateFailure(code), code);
+    await dialog.getByRole('button', { name: 'Create Checklist', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toHaveText(message);
+    await expect(dialog.getByRole('alert')).not.toContainText('sensitive database diagnostic');
+    await expect(dialog.getByLabel('Checklist Code')).toHaveValue('new_checklist');
+    await expect(dialog.getByLabel('Checklist Name — Arabic')).toHaveValue('قائمة فحص جديدة');
+    await expect(page.locator('.toast')).toHaveCount(0);
+    await expect(page.locator('.checklist-created-summary')).toHaveCount(0);
+    await page.evaluate(() => window.checklistLibraryTest.setCreateFailure(null));
+    await dialog.getByRole('button', { name: 'Create Checklist', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('.toast')).toHaveText('Checklist created successfully.');
+    expect(await page.evaluate(() => window.checklistLibraryTest.createCalls.length)).toBe(2);
+  });
+}
+
+for (const width of [375, 768, 1366]) {
+  test(`create dialog fits ${width}px in Arabic and English`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 950 });
+    await openLibrary(page);
+    await expect(cards(page)).toHaveCount(12);
+    for (const language of ['EN', 'AR']) {
+      await page.getByRole('button', { name: language, exact: true }).click();
+      const arabic = language === 'AR';
+      await page
+        .getByRole('button', { name: arabic ? 'إنشاء قائمة فحص' : 'Create Checklist', exact: true })
+        .click();
+      const dialog = page.getByRole('dialog', {
+        name: arabic ? 'إنشاء قائمة فحص جديدة' : 'Create New Checklist',
+        exact: true,
+      });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('[name="name_en"]')).toBeFocused();
+      await expect(dialog.locator('[name="name_ar"]')).toHaveAttribute('dir', 'rtl');
+      await expect(dialog.locator('[name="code"]')).toHaveAttribute('dir', 'ltr');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+        true,
+      );
+      await dialog.locator('[name="name_ar"]').fill('قائمة فحص المعدات');
+      if (width !== 768)
+        await page.screenshot({
+          path: testInfo.outputPath(`create-${width}-${language}.png`),
+          animations: 'disabled',
+        });
+      await dialog.getByRole('button', { name: arabic ? 'إلغاء' : 'Cancel', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
     }
   });
 }

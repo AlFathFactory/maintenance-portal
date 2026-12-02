@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth/AuthProvider';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
+import type {
+  HSEChecklistCreateInput,
+  HSEChecklistCreateResult,
+} from '../../../domain/hseChecklist';
 import { ChecklistCard } from './ChecklistCard';
+import { CreateChecklistDialog } from './CreateChecklistDialog';
 import { useHSEChecklistTemplates } from './checklistQueries';
 import { checklistError } from './checklistModel';
 import './checklist.css';
@@ -11,8 +16,13 @@ const pageSize = 12;
 const maxPage = Math.floor(1_000_000 / pageSize) + 1;
 
 export function ChecklistManagementPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { hseRole } = useAuth();
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<{
+    result: HSEChecklistCreateResult;
+    input: HSEChecklistCreateInput;
+  } | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const [selection, setSelection] = useState({ search: '', active: '', page: 1 });
   const { search, active, page } = selection;
@@ -59,13 +69,27 @@ export function ChecklistManagementPage() {
 
   return (
     <section className="hse-page checklist-page checklist-library" aria-labelledby="hse-page-title">
-      <div className="hse-page-heading">
-        <span className="hse-page-kicker">{t('hse.title')}</span>
-        <h1 id="hse-page-title">{t('checklistLibrary.title')}</h1>
-        <p>{t('checklistLibrary.intro')}</p>
+      <div className="checklist-library-heading">
+        <div className="hse-page-heading">
+          <span className="hse-page-kicker">{t('hse.title')}</span>
+          <h1 id="hse-page-title">{t('checklistLibrary.title')}</h1>
+          <p>{t('checklistLibrary.intro')}</p>
+        </div>
+        {hseRole === 'hse_engineer' && (
+          <button type="button" className="checklist-primary" onClick={() => setCreating(true)}>
+            {t('checklistCreate.open')}
+          </button>
+        )}
       </div>
-      {hseRole === 'hse_engineer' && (
-        <p className="checklist-readonly">{t('checklistLibrary.creationDeferred')}</p>
+      {created && (
+        <div className="checklist-created-summary" role="status">
+          <strong>{t('checklistCreate.createdSummary')}</strong>
+          <span dir="auto">
+            {i18n.resolvedLanguage === 'ar' ? created.input.name_ar : created.input.name_en}
+          </span>
+          <span dir="ltr">{created.input.code}</span>
+          <small>{t('checklistCreate.createdDraft')}</small>
+        </div>
       )}
       <div className="checklist-library-filters">
         <label>
@@ -155,6 +179,16 @@ export function ChecklistManagementPage() {
           </>
         )}
       </div>
+      {creating && hseRole === 'hse_engineer' && (
+        <CreateChecklistDialog
+          onClose={() => setCreating(false)}
+          onCreated={(result, input) => {
+            setCreated({ result, input });
+            setCreating(false);
+            clearFilters();
+          }}
+        />
+      )}
     </section>
   );
 }

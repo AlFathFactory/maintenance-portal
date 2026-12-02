@@ -151,7 +151,7 @@ export function assertChecklistActive(value: unknown, nullable = false): void {
     throw new HSEError('INVALID_INPUT');
 }
 
-function assertChecklistCode(value: string): void {
+export function assertChecklistCode(value: string): void {
   if (typeof value !== 'string' || !/^[a-z][a-z0-9_]{1,79}$/.test(value))
     throw new HSEError('INVALID_INPUT');
 }
