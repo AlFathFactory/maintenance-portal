@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { rolldown } from 'rolldown';
+import './test-hse-checklist.mjs';
 
 const require = createRequire(import.meta.url);
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'hse-tests-'));

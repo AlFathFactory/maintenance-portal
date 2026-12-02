@@ -284,3 +284,19 @@ export interface HSEDefaultChecklistInput {
 export interface HSEDeactivateAssignmentInput {
   assignment_id: string;
 }
+
+/** Assignment lists must be scoped to an equipment type or checklist template. */
+export interface HSEChecklistAssignmentFilter {
+  equipment_type_id?: string;
+  checklist_template_id?: string;
+  active?: boolean | null;
+  limit?: number;
+  offset?: number;
+}
+
+/** hse_validate_checklist_selection checks this exact Published selection. */
+export interface HSEChecklistSelectionInput {
+  equipment_type_id: string;
+  checklist_template_id: string;
+  version_id: string;
+}
