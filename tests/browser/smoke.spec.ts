@@ -38,20 +38,22 @@ test('unsaved inspection guard blocks link and browser history navigation', asyn
   await page.getByRole('link', { name: 'Edit inspection' }).click();
   await page.getByRole('textbox', { name: 'Answer' }).fill('Faulty');
 
-  page.once('dialog', (dialog) => dialog.dismiss());
-  await page.getByRole('link', { name: 'Next page' }).click();
+  const linkDialog = page.waitForEvent('dialog');
+  const blockedLink = page.getByRole('link', { name: 'Next page' }).click();
+  await (await linkDialog).dismiss();
+  await blockedLink;
   await expect(page.getByRole('textbox', { name: 'Answer' })).toHaveValue('Faulty');
 
-  page.once('dialog', (dialog) => dialog.dismiss());
-  await page.goBack();
+  const historyDialog = page.waitForEvent('dialog');
+  const blockedHistory = page.goBack();
+  await (await historyDialog).dismiss();
+  await blockedHistory;
   await expect(page.getByRole('textbox', { name: 'Answer' })).toHaveValue('Faulty');
 
-  let accepted: Promise<void> | undefined;
-  page.once('dialog', (dialog) => {
-    accepted = dialog.accept();
-  });
-  await page.getByRole('link', { name: 'Next page' }).click();
-  await accepted;
+  const acceptedDialog = page.waitForEvent('dialog');
+  const acceptedLink = page.getByRole('link', { name: 'Next page' }).click();
+  await (await acceptedDialog).accept();
+  await acceptedLink;
   await expect(page).toHaveURL(/#\/next$/);
   await expect(page.getByRole('link', { name: 'Edit inspection' })).toBeVisible();
 });

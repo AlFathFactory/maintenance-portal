@@ -210,6 +210,69 @@ test('demo mode fails explicitly', async () => {
   });
 });
 
+test('generic checklist keys normalize defaults and isolate UUID resources from legacy keys', () => {
+  const keys = queryKeys.hseKeys;
+  assert.deepEqual(
+    keys.genericChecklistList(),
+    keys.genericChecklistList({ search: null, active: null, limit: 25, offset: 0 }),
+  );
+  assert.notDeepEqual(
+    keys.genericChecklistList({ offset: 0 }),
+    keys.genericChecklistList({ offset: 25 }),
+  );
+  assert.notDeepEqual(
+    keys.genericChecklistList({ active: true }),
+    keys.genericChecklistList({ active: false }),
+  );
+  assert.notDeepEqual(
+    keys.genericChecklistList({ search: 'Chain' }),
+    keys.genericChecklistList({ search: 'Wire' }),
+  );
+  const letterUuid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  assert.deepEqual(
+    keys.genericChecklistVersion(letterUuid.toUpperCase()),
+    keys.genericChecklistVersion(letterUuid),
+  );
+  assert.notDeepEqual(keys.genericChecklistVersion(id), keys.genericChecklistVersion(userId));
+  assert.notDeepEqual(keys.genericChecklistVersions(id), keys.genericChecklistVersions(userId));
+  assert.notDeepEqual(keys.genericChecklistTemplate(id), keys.genericChecklistVersion(id));
+  assert.notDeepEqual(keys.genericEquipmentType(id), keys.genericEligibleChecklist(id));
+  assert.deepEqual(keys.checklistVersion(2), ['hse', 'checklist', 2]);
+  for (const key of [
+    keys.genericChecklistList(),
+    keys.genericChecklistTemplate(id),
+    keys.genericChecklistVersions(id),
+    keys.genericChecklistVersion(id),
+  ]) {
+    assert.deepEqual(key.slice(0, 2), keys.genericChecklists);
+    assert.notDeepEqual(key.slice(0, 2), keys.checklist);
+    assert.doesNotThrow(() => JSON.stringify(key));
+  }
+});
+
+test('generic equipment and assignment keys preserve filters and pagination', () => {
+  const keys = queryKeys.hseKeys;
+  assert.deepEqual(keys.genericEquipmentTypeList(), keys.genericEquipmentTypeList(null));
+  assert.notDeepEqual(keys.genericEquipmentTypeList(true), keys.genericEquipmentTypeList(false));
+  const filter = { equipment_type_id: id };
+  assert.deepEqual(
+    keys.genericAssignmentList(filter),
+    keys.genericAssignmentList({ ...filter, active: null, offset: 0, limit: 50 }),
+  );
+  assert.notDeepEqual(
+    keys.genericAssignmentList(filter),
+    keys.genericAssignmentList({ ...filter, offset: 50 }),
+  );
+  assert.notDeepEqual(
+    keys.genericAssignmentList(filter),
+    keys.genericAssignmentList({ ...filter, active: false }),
+  );
+  assert.notDeepEqual(
+    keys.genericAssignmentList(filter),
+    keys.genericAssignmentList({ checklist_template_id: id }),
+  );
+});
+
 test('scrapping uses the atomic RPC with exact parameters', async () => {
   const chain = { id, status: 'active', start_working_date: '2025-01-01' };
   const { database, calls } = fakeDatabase({ hse_chains: chain, rpc: null });
