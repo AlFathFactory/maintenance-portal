@@ -1,0 +1,52 @@
+.equipment-types-page {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.equipment-type-secondary-name {
+  margin: 0;
+  color: #58777b;
+  font-size: 13px;
+}
+.equipment-type-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+.equipment-type-actions .equipment-type-deactivate {
+  color: #a64545;
+  border-color: #d9bbbb;
+}
+.equipment-type-details {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0;
+}
+.equipment-type-details dt {
+  color: #58777b;
+  font-size: 12px;
+  font-weight: 700;
+}
+.equipment-type-details dd {
+  margin: 5px 0 0;
+  color: #23494e;
+  white-space: pre-wrap;
+}
+.equipment-type-confirm,
+.equipment-type-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.equipment-types-page .modal h2 {
+  padding-inline-end: 42px;
+}
+.equipment-types-page [readonly] {
+  background: #f4f7f7;
+}
+@media (max-width: 600px) {
+  .equipment-types-page .checklist-library-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+}

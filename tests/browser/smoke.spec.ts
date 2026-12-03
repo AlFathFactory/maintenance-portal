@@ -5,6 +5,7 @@ test('anonymous visitors cannot open protected HSE or Maintenance routes', async
     '#/hse',
     '#/hse/approvals',
     '#/hse/checklist/00000000-0000-4000-8000-000000000001',
+    '#/hse/equipment-types',
     '#/dashboard',
   ]) {
     await page.goto(`/${route}`);

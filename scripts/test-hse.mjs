@@ -22,6 +22,7 @@ let dateRanges;
 let reportingModel;
 let exportCsv;
 let navigation;
+let equipmentTypeModel;
 
 before(async () => {
   for (const [name, input] of [
@@ -36,6 +37,7 @@ before(async () => {
     ['reportingModel', 'src/features/hse/analytics/reportingModel.ts'],
     ['exportCsv', 'src/features/hse/reports/exportCsv.ts'],
     ['navigation', 'src/features/hse/navigation.ts'],
+    ['equipmentTypeModel', 'src/features/hse/equipmentTypes/equipmentTypeModel.ts'],
   ]) {
     const bundle = await rolldown({ input });
     await bundle.write({ dir: output, format: 'cjs' });
@@ -52,6 +54,7 @@ before(async () => {
   reportingModel = require(path.join(output, 'reportingModel.js'));
   exportCsv = require(path.join(output, 'exportCsv.js'));
   navigation = require(path.join(output, 'navigation.js'));
+  equipmentTypeModel = require(path.join(output, 'equipmentTypeModel.js'));
 });
 after(() => fs.rmSync(output, { recursive: true, force: true }));
 
@@ -1492,4 +1495,103 @@ test('order comparisons detect gaps and stale collection changes while ignoring 
     checklistModel.sameChecklistOrder(entries, [{ ...entries[0], sort_order: 2 }, entries[1]]),
     false,
   );
+});
+
+test('equipment type fields reuse verified limits and required/code validation', () => {
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError('name_en', '   '),
+    'checklistCreate.required',
+  );
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError('code', 'A_type'),
+    'checklistCreate.codeFormat',
+  );
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError('code', 'a'),
+    'checklistCreate.codeFormat',
+  );
+  assert.equal(equipmentTypeModel.equipmentTypeFieldError('code', 'valid_type'), null);
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError('name_ar', 'a'.repeat(201)),
+    'checklistCreate.nameLength',
+  );
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError('description_en', 'a'.repeat(4001)),
+    'checklistCreate.descriptionLength',
+  );
+  assert.equal(equipmentTypeModel.equipmentTypeFieldError('description_ar', ''), null);
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError(
+      'name_en',
+      String.fromCodePoint(0x1f6e0).repeat(200),
+    ),
+    null,
+  );
+});
+
+test('equipment type metadata patches preserve identity and detect concurrent record changes', () => {
+  const record = {
+    id,
+    code: 'lifting_beam',
+    name_en: 'Beam',
+    name_ar: 'Name',
+    description_en: null,
+    description_ar: 'Description',
+    is_active: true,
+    updated_at: '2026-12-03T10:00:00Z',
+  };
+  const fields = {
+    ...equipmentTypeModel.equipmentTypeValues(record),
+    code: 'tampered',
+    name_en: '  New beam  ',
+    description_en: '   ',
+  };
+  assert.deepEqual(equipmentTypeModel.equipmentTypePatch(fields, record), { name_en: 'New beam' });
+  assert.deepEqual(
+    equipmentTypeModel.equipmentTypePatch(equipmentTypeModel.equipmentTypeValues(record), record),
+    {},
+  );
+  assert.deepEqual(equipmentTypeModel.equipmentTypeCreateInput(fields), {
+    code: 'tampered',
+    name_en: 'New beam',
+    name_ar: 'Name',
+    description_en: null,
+    description_ar: 'Description',
+    is_active: true,
+  });
+  assert.equal(equipmentTypeModel.sameEquipmentType(record, { ...record }), true);
+  for (const change of [
+    { updated_at: 'later' },
+    { name_en: 'Remote beam' },
+    { description_ar: null },
+    { is_active: false },
+    { id: userId },
+    { code: 'different' },
+  ])
+    assert.equal(equipmentTypeModel.sameEquipmentType(record, { ...record, ...change }), false);
+});
+
+test('equipment type local search matches code and names without mutating the list', () => {
+  const rows = [
+    { code: 'lifting_beam', name_en: 'Lifting beam', name_ar: '\u0639\u0627\u0631\u0636\u0629' },
+    { code: 'rope', name_en: 'Rope', name_ar: 'Other' },
+  ];
+  assert.deepEqual(equipmentTypeModel.filterEquipmentTypes(rows, '  LIFTING_BEAM '), [rows[0]]);
+  assert.deepEqual(
+    equipmentTypeModel.filterEquipmentTypes(rows, '\u0639\u0627\u0631\u0636\u0629'),
+    [rows[0]],
+  );
+  assert.deepEqual(equipmentTypeModel.filterEquipmentTypes(rows, ' beam '), [rows[0]]);
+  assert.deepEqual(equipmentTypeModel.filterEquipmentTypes(rows, 'missing'), []);
+  assert.deepEqual(equipmentTypeModel.filterEquipmentTypes(rows, '  '), rows);
+  assert.equal(rows.length, 2);
+});
+
+test('equipment type navigation is HSE-member accessible and stays separate from inventory', () => {
+  const page = navigation.getHSEPage('/hse/equipment-types');
+  assert.equal(page?.id, 'equipmentTypes');
+  assert.equal(page?.engineerOnly, undefined);
+  assert.equal(page?.to, '/hse/equipment-types');
+  assert.equal(navigation.getHSEPage('/hse/equipment-types-other'), undefined);
+  assert.equal(navigation.getHSEPage('/hse/chains')?.id, 'chains');
 });

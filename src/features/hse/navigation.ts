@@ -1,5 +1,12 @@
 export type HSEPageId =
-  'dashboard' | 'chains' | 'scrapped' | 'inspections' | 'approvals' | 'checklist' | 'reports';
+  | 'dashboard'
+  | 'chains'
+  | 'scrapped'
+  | 'inspections'
+  | 'approvals'
+  | 'checklist'
+  | 'equipmentTypes'
+  | 'reports';
 
 export interface HSEPageDefinition {
   id: HSEPageId;
@@ -60,6 +67,13 @@ export const hsePages: readonly HSEPageDefinition[] = [
     to: '/hse/reports',
     labelKey: 'hse.reports',
     descriptionKey: 'hse.reportsDescription',
+  },
+  {
+    id: 'equipmentTypes',
+    path: 'equipment-types',
+    to: '/hse/equipment-types',
+    labelKey: 'equipmentTypes.title',
+    descriptionKey: 'equipmentTypes.intro',
   },
 ];
 
