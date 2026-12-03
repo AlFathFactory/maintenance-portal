@@ -124,7 +124,7 @@ function SectionView<Section extends ChecklistDisplaySection>({
                     <button
                       type="button"
                       onClick={() => onEditItem?.(item)}
-                      aria-label={`${t('checklistUI.editCheckpoint')}: ${item.check_text_en}`}
+                      aria-label={`${t('checklistUI.editCheckpoint')}: ${checklistText(item.check_text_en, item.check_text_ar, i18n.language)}`}
                     >
                       {t('checklistUI.editCheckpoint')}
                     </button>
@@ -132,7 +132,7 @@ function SectionView<Section extends ChecklistDisplaySection>({
                       type="button"
                       className="checklist-danger-text"
                       onClick={() => onDeleteItem?.(item)}
-                      aria-label={`${t('checklistUI.deleteCheckpoint')}: ${item.check_text_en}`}
+                      aria-label={`${t('checklistUI.deleteCheckpoint')}: ${checklistText(item.check_text_en, item.check_text_ar, i18n.language)}`}
                     >
                       {t('checklistUI.deleteCheckpoint')}
                     </button>

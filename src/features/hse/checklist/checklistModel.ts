@@ -6,7 +6,11 @@ import type {
 } from '../../../domain/hse';
 import type { HSERole } from '../../auth/hseMembership';
 import { HSEError } from '../../../services/hse/errors';
-import type { HSEChecklistVersion } from '../../../domain/hseChecklist';
+import type {
+  HSEChecklistTemplate,
+  HSEChecklistVersion,
+  HSEChecklistVersionDetails,
+} from '../../../domain/hseChecklist';
 import { isUUID } from '../../../services/hse/validation';
 
 /** Only the fields the renderer needs; both legacy rows and generic projections fit. */
@@ -86,12 +90,36 @@ export function canEditChecklist(role: HSERole | null, state: ChecklistVersionSt
   return role === 'hse_engineer' && state === 'draft';
 }
 
+/** AuthProvider supplies only verified active roles. Missing metadata fails closed. */
+export function canEditGenericChecklist(
+  role: HSERole | null,
+  template: HSEChecklistTemplate | null | undefined,
+  version: HSEChecklistVersion | null | undefined,
+  details: HSEChecklistVersionDetails | null | undefined,
+): boolean {
+  return Boolean(
+    role === 'hse_engineer' &&
+    template?.is_active === true &&
+    version?.state === 'draft' &&
+    version.legacy_chain_version === null &&
+    details?.state === 'draft' &&
+    details.legacy_chain_version === null &&
+    details.is_active === true &&
+    isUUID(template.id) &&
+    isUUID(version.id) &&
+    version.template_id?.toLowerCase() === template.id.toLowerCase() &&
+    details.template_id?.toLowerCase() === template.id.toLowerCase() &&
+    details.version_id?.toLowerCase() === version.id.toLowerCase() &&
+    details.version_number === version.version_number,
+  );
+}
+
 export function nextSortOrder(orders: number[]): number {
   return orders.reduce((highest, order) => Math.max(highest, order), 0) + 1;
 }
 
 export function assertUniqueSectionKey(
-  sections: ChecklistSection[],
+  sections: Pick<ChecklistSection, 'id' | 'section_key'>[],
   key: string,
   currentId?: string,
 ): void {
@@ -104,8 +132,10 @@ export function checklistError(cause: unknown, t: TFunction): string {
     if (cause.code === 'UNAUTHORIZED') return t('checklistUI.sessionExpired');
     if (cause.code === 'INVALID_INPUT') return t('checklistUI.invalid');
     if (cause.code === 'DUPLICATE_RECORD') return t('checklistUI.duplicateOrder');
-    if (cause.code === 'IMMUTABLE_RECORD' || cause.code === 'FORBIDDEN')
-      return t('errors.forbidden');
+    if (cause.code === 'NOT_FOUND') return t('checklistEditor.missing');
+    if (cause.code === 'IMMUTABLE_RECORD' || cause.code === 'INVALID_STATE')
+      return t('checklistEditor.noLongerEditable');
+    if (cause.code === 'FORBIDDEN') return t('errors.forbidden');
     if (cause.code === 'NETWORK_ERROR') return t('errors.network');
     if (cause.code === 'SUPABASE_UNAVAILABLE') return t('errors.supabaseUnavailable');
   }

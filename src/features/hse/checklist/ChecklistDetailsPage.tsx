@@ -4,12 +4,13 @@ import { isUUID } from '../../../services/hse/validation';
 import { HSEError } from '../../../services/hse/errors';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import { useAuth } from '../../auth/AuthProvider';
-import { ChecklistContent } from './ChecklistContent';
+import { GenericChecklistEditor } from './GenericChecklistEditor';
 import { ChecklistVersionPanel } from './ChecklistVersionPanel';
 import {
   checklistDate,
   checklistError,
   checklistText,
+  canEditGenericChecklist,
   resolveChecklistVersion,
 } from './checklistModel';
 import {
@@ -46,6 +47,7 @@ export function ChecklistDetailsPage() {
 
 function ChecklistDetailsView({ templateId }: { templateId: string }) {
   const { t, i18n } = useTranslation();
+  const { hseRole } = useAuth();
   const [params, setParams] = useSearchParams();
   const templateQuery = useHSEChecklistTemplate(templateId);
   const template = templateQuery.data;
@@ -68,6 +70,11 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
     selected &&
     details.template_id.toLowerCase() === templateId &&
     details.version_id.toLowerCase() === selected.id.toLowerCase();
+  const editable =
+    !templateQuery.isError &&
+    !versionsQuery.isError &&
+    !detailsQuery.isError &&
+    canEditGenericChecklist(hseRole, template, selected, details);
 
   function selectVersion(id?: string) {
     const next = new URLSearchParams(params);
@@ -134,7 +141,7 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
           {t(template.is_active ? 'checklistLibrary.active' : 'checklistLibrary.inactive')}
         </span>
       </div>
-      <p className="checklist-readonly">{t('checklistDetails.readOnly')}</p>
+      {!editable && <p className="checklist-readonly">{t('checklistDetails.readOnly')}</p>}
       {(templateQuery.isFetching || versionsQuery.isFetching || detailsQuery.isFetching) &&
         !templateQuery.isPending &&
         !versionsQuery.isPending &&
@@ -220,11 +227,11 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
                   <dd>{checklistDate(selected.published_at, i18n.language, t)}</dd>
                 </div>
               </dl>
-              {details.sections.length === 0 ? (
-                <p className="checklist-empty">{t('checklistDetails.emptyVersion')}</p>
-              ) : (
-                <ChecklistContent key={details.version_id} sections={details.sections} />
-              )}
+              <GenericChecklistEditor
+                key={details.version_id}
+                details={details}
+                editable={editable}
+              />
             </>
           )}
         </>

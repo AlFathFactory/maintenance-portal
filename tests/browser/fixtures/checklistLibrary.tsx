@@ -6,10 +6,20 @@ import { HSEShell } from '../../../src/app/HSEShell';
 import { RequireHSE } from '../../../src/features/auth/RequireHSE';
 import { ChecklistManagementPage } from '../../../src/features/hse/checklist/ChecklistManagementPage';
 import { ChecklistDetailsPage } from '../../../src/features/hse/checklist/ChecklistDetailsPage';
+import { SectionDialog } from '../../../src/features/hse/checklist/SectionDialog';
+import { CheckpointDialog } from '../../../src/features/hse/checklist/CheckpointDialog';
+import {
+  DeleteChecklistDialog,
+  type DeleteTarget,
+} from '../../../src/features/hse/checklist/DeleteChecklistDialog';
 import { ChecklistContent } from '../../../src/features/hse/checklist/ChecklistContent';
 import type { ChecklistSectionWithItems } from '../../../src/domain/hse';
 import { ToastProvider } from '../../../src/shared/ui/ToastProvider';
 import type {
+  HSEChecklistSectionCreateInput,
+  HSEChecklistSectionUpdateInput,
+  HSEChecklistItemCreateInput,
+  HSEChecklistItemUpdateInput,
   HSEChecklistLibraryFilter,
   HSEChecklistLibraryItem,
   HSEChecklistCreateInput,
@@ -72,6 +82,8 @@ const detailIds = {
 };
 type DetailStage = 'template' | 'versions' | 'content';
 const detailMode = options.get('detail');
+let draftState: HSEChecklistVersion['state'] = 'draft';
+let draftImported: number | null = null;
 const detailFailures = new Map<DetailStage, HSEErrorCode>();
 const detailDelays = new Map<DetailStage, number>();
 for (const stage of ['template', 'versions', 'content'] as const) {
@@ -116,6 +128,10 @@ function detailVersions(templateId: string): HSEChecklistVersion[] {
         legacy_chain_version: v.version_number,
         published_at: v.version_number === 1 ? timestamp : null,
       }));
+  if (detailMode === 'inactive') rows[0].is_active = false;
+  versions[0].state = draftState;
+  versions[0].legacy_chain_version = draftImported;
+  if (detailMode === 'draftOnly') return [versions[0]];
   if (detailMode === 'noPublished') versions[1].state = 'archived';
   if (detailMode === 'archived')
     versions.forEach((version) => {
@@ -131,7 +147,7 @@ function detailVersions(templateId: string): HSEChecklistVersion[] {
     });
   return versions;
 }
-function detailContent(versionId: string): HSEChecklistVersionDetails | null {
+function baseDetailContent(versionId: string): HSEChecklistVersionDetails | null {
   if (detailMode === 'contentMissing') return null;
   const templateId =
     versionId === detailIds.createdVersion
@@ -209,9 +225,56 @@ function detailContent(versionId: string): HSEChecklistVersionDetails | null {
     version_number: version.version_number,
     state: version.state,
     legacy_chain_version: version.legacy_chain_version,
-    is_active: templateId === detailIds.template,
+    is_active: detailMode !== 'inactive' && templateId === detailIds.template && rows[0].is_active,
     sections,
   };
+}
+
+const editedContent = new Map<string, HSEChecklistVersionDetails>();
+function detailContent(versionId: string) {
+  const base = baseDetailContent(versionId);
+  const edited = editedContent.get(versionId);
+  return base && edited ? { ...base, sections: edited.sections } : base;
+}
+let mutationFailure: HSEErrorCode | null = null;
+let mutationHold: Promise<void> | null = null;
+let releaseMutation: (() => void) | undefined;
+async function mutate(method: string, input: unknown) {
+  window.checklistLibraryTest.mutationCalls.push({ method, input });
+  await mutationHold;
+  if (mutationFailure)
+    throw new HSEError(mutationFailure, { cause: 'sensitive database diagnostic' });
+}
+function mutableDetails(versionId: string) {
+  const details = detailContent(versionId);
+  if (!details) throw new HSEError('NOT_FOUND');
+  editedContent.set(versionId, details);
+  return details;
+}
+function findSection(id: string) {
+  for (const version of [detailIds.draft, detailIds.createdVersion]) {
+    const details = mutableDetails(version);
+    const section = details.sections.find((entry) => entry.id === id);
+    if (section) return { details, section };
+  }
+  throw new HSEError('NOT_FOUND');
+}
+function findItem(id: string) {
+  for (const version of [detailIds.draft, detailIds.createdVersion]) {
+    const details = mutableDetails(version);
+    for (const section of details.sections) {
+      const item = section.items.find((entry) => entry.id === id);
+      if (item) return { details, section, item };
+    }
+  }
+  throw new HSEError('NOT_FOUND');
+}
+function updateCounts(details: HSEChecklistVersionDetails) {
+  const row = rows.find((row) => row.template_id === details.template_id);
+  if (row && (detailMode === 'draftOnly' || row.published_version === null)) {
+    row.section_count = details.sections.length;
+    row.point_count = details.sections.reduce((sum, section) => sum + section.items.length, 0);
+  }
 }
 
 const legacySections: ChecklistSectionWithItems[] = [
@@ -252,6 +315,41 @@ function LegacyRenderer() {
   );
 }
 
+function LegacyEditor() {
+  const [dialog, setDialog] = React.useState<'section' | 'item' | DeleteTarget | null>(null);
+  const section = { ...legacySections[0], id: 'd1111111-1111-4111-8111-111111111111' };
+  return (
+    <section className="checklist-page">
+      <button onClick={() => setDialog('section')}>Legacy add section</button>
+      <button onClick={() => setDialog('item')}>Legacy add checkpoint</button>
+      <button onClick={() => setDialog({ kind: 'section', section })}>Legacy delete section</button>
+      {dialog === 'section' && (
+        <SectionDialog version={1} sections={[section]} onClose={() => setDialog(null)} />
+      )}
+      {dialog === 'item' && <CheckpointDialog section={section} onClose={() => setDialog(null)} />}
+      {typeof dialog === 'object' && dialog && (
+        <DeleteChecklistDialog target={dialog} onClose={() => setDialog(null)} />
+      )}
+    </section>
+  );
+}
+export const hseRepository = Object.fromEntries(
+  [
+    'createChecklistSection',
+    'updateChecklistSection',
+    'deleteChecklistSection',
+    'createChecklistItem',
+    'updateChecklistItem',
+    'deleteChecklistItem',
+  ].map((method) => [
+    method,
+    async (...input: unknown[]) => {
+      window.checklistLibraryTest.legacyMutationCalls.push({ method, input });
+      return {};
+    },
+  ]),
+);
+
 const rows: HSEChecklistLibraryItem[] = Array.from({ length: 26 }, (_, index) => ({
   template_id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
   code: index === 0 ? 'chain_sling' : `checklist_${index + 1}`,
@@ -282,6 +380,63 @@ let releaseCreation: (() => void) | undefined;
 let delay = options.get('mode') === 'loading' ? 60_000 : 0;
 let emptyLater = options.get('mode') === 'outOfRange';
 export const hseChecklistRepository = {
+  async createChecklistSection(input: HSEChecklistSectionCreateInput) {
+    await mutate('createSection', input);
+    const details = mutableDetails(input.version_id);
+    const section = {
+      ...input,
+      id: crypto.randomUUID(),
+      description_en: input.description_en ?? null,
+      description_ar: input.description_ar ?? null,
+      items: [],
+    };
+    details.sections.push(section);
+    updateCounts(details);
+    return { ...section, created_at: timestamp };
+  },
+  async updateChecklistSection(id: string, input: HSEChecklistSectionUpdateInput) {
+    await mutate('updateSection', { id, input });
+    const { details, section } = findSection(id);
+    Object.assign(section, input);
+    return { ...section, version_id: details.version_id, created_at: timestamp };
+  },
+  async deleteChecklistSection(id: string) {
+    await mutate('deleteSection', id);
+    const { details } = findSection(id);
+    details.sections = details.sections.filter((entry) => entry.id !== id);
+    updateCounts(details);
+  },
+  async createChecklistItem(input: HSEChecklistItemCreateInput) {
+    await mutate('createItem', input);
+    const { details, section } = findSection(input.section_id);
+    const item = {
+      ...input,
+      id: crypto.randomUUID(),
+      check_text_ar: input.check_text_ar ?? null,
+      description_en: input.description_en ?? null,
+      description_ar: input.description_ar ?? null,
+    };
+    section.items.push(item);
+    updateCounts(details);
+    return { ...item, created_at: timestamp };
+  },
+  async updateChecklistItem(id: string, input: HSEChecklistItemUpdateInput) {
+    await mutate('updateItem', { id, input });
+    const { details, section, item } = findItem(id);
+    Object.assign(item, input);
+    return {
+      ...item,
+      version_id: details.version_id,
+      section_id: section.id,
+      created_at: timestamp,
+    };
+  },
+  async deleteChecklistItem(id: string) {
+    await mutate('deleteItem', id);
+    const { details, section } = findItem(id);
+    section.items = section.items.filter((entry) => entry.id !== id);
+    updateCounts(details);
+  },
   async getChecklistTemplate(id: string): Promise<HSEChecklistTemplate | null> {
     const row = rows.find((row) => row.template_id === id);
     return detailResponse(
@@ -359,6 +514,31 @@ export const hseChecklistRepository = {
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 window.checklistLibraryTest = {
   ids: detailIds,
+  mutationCalls: [],
+  legacyMutationCalls: [],
+  setMutationFailure(code) {
+    mutationFailure = code;
+  },
+  holdMutation() {
+    mutationHold = new Promise<void>((resolve) => {
+      releaseMutation = resolve;
+    });
+  },
+  releaseMutation() {
+    releaseMutation?.();
+    mutationHold = null;
+  },
+  changeDraft(state, imported = null) {
+    draftState = state;
+    draftImported = imported;
+  },
+  retireTemplate() {
+    rows[0].is_active = false;
+  },
+  removeSection(id) {
+    const details = mutableDetails(detailIds.draft);
+    details.sections = details.sections.filter((section) => section.id !== id);
+  },
   detailCalls: [],
   legacyActions: [],
   setDetailFailure(stage, code) {
@@ -400,6 +580,14 @@ declare global {
   interface Window {
     checklistLibraryTest: {
       ids: typeof detailIds;
+      mutationCalls: { method: string; input: unknown }[];
+      legacyMutationCalls: { method: string; input: unknown[] }[];
+      setMutationFailure(code: HSEErrorCode | null): void;
+      holdMutation(): void;
+      releaseMutation(): void;
+      changeDraft(state: HSEChecklistVersion['state'], imported?: number | null): void;
+      retireTemplate(): void;
+      removeSection(id: string): void;
       detailCalls: { method: DetailStage; id: string }[];
       legacyActions: string[];
       setDetailFailure(stage: DetailStage, code: HSEErrorCode | null): void;
@@ -430,6 +618,7 @@ const router = createHashRouter([
     ],
   },
   { path: '/access-denied', element: <p>Access denied</p> },
+  { path: '/legacy-editor', element: <LegacyEditor /> },
   { path: '/legacy-renderer', element: <LegacyRenderer /> },
 ]);
 createRoot(document.getElementById('root')!).render(

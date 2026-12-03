@@ -1210,3 +1210,66 @@ test('finding totals become unavailable if result rows exceed version checkpoint
   };
   assert.equal(reportingModel.buildReportingView(data, 'day').findings, null);
 });
+
+test('generic editing eligibility fails closed for every role, lifecycle and identity mismatch', () => {
+  const template = { id, is_active: true };
+  const version = {
+    id: userId,
+    template_id: id,
+    state: 'draft',
+    legacy_chain_version: null,
+    version_number: 1,
+  };
+  const details = {
+    template_id: id,
+    version_id: userId,
+    state: 'draft',
+    legacy_chain_version: null,
+    is_active: true,
+    version_number: 1,
+  };
+  const allowed = (role = 'hse_engineer', t = template, v = version, d = details) =>
+    checklistModel.canEditGenericChecklist(role, t, v, d);
+  assert.equal(allowed(), true);
+  for (const role of ['hse_supervisor', null, undefined])
+    assert.equal(checklistModel.canEditGenericChecklist(role, template, version, details), false);
+  for (const state of ['published', 'archived', undefined, null]) {
+    assert.equal(allowed('hse_engineer', template, { ...version, state }), false);
+    assert.equal(allowed('hse_engineer', template, version, { ...details, state }), false);
+  }
+  for (const legacy_chain_version of [1, 2, undefined]) {
+    assert.equal(allowed('hse_engineer', template, { ...version, legacy_chain_version }), false);
+    assert.equal(
+      allowed('hse_engineer', template, version, { ...details, legacy_chain_version }),
+      false,
+    );
+  }
+  for (const is_active of [false, undefined, null]) {
+    assert.equal(allowed('hse_engineer', { ...template, is_active }), false);
+    assert.equal(allowed('hse_engineer', template, version, { ...details, is_active }), false);
+  }
+  for (const value of [null, undefined]) {
+    assert.equal(
+      checklistModel.canEditGenericChecklist('hse_engineer', value, version, details),
+      false,
+    );
+    assert.equal(
+      checklistModel.canEditGenericChecklist('hse_engineer', template, value, details),
+      false,
+    );
+    assert.equal(
+      checklistModel.canEditGenericChecklist('hse_engineer', template, version, value),
+      false,
+    );
+  }
+  assert.equal(allowed('hse_engineer', template, { ...version, template_id: userId }), false);
+  assert.equal(
+    allowed('hse_engineer', template, version, { ...details, template_id: userId }),
+    false,
+  );
+  assert.equal(allowed('hse_engineer', template, version, { ...details, version_id: id }), false);
+  assert.equal(
+    allowed('hse_engineer', template, version, { ...details, version_number: 2 }),
+    false,
+  );
+});

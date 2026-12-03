@@ -551,6 +551,15 @@ export const en = {
     importedNotice: 'This version is a preserved historical snapshot and cannot be changed.',
     noDate: 'Not available',
   },
+  checklistEditor: {
+    intro: 'Edit sections and inspection points in this Draft.',
+    keyHint: 'Use 1–80 lowercase English letters, digits or underscores, starting with a letter.',
+    checkpointArabic: 'Checkpoint text (Arabic, optional)',
+    noLongerEditable:
+      'This content can no longer be edited. Close this dialog and review the current version.',
+    missing:
+      'This section or checkpoint is no longer available. Close the dialog and review the refreshed content.',
+  },
   checklistUI: {
     title: 'Chain inspection checklist',
     intro: 'Browse versioned inspection criteria and maintain the Draft for future inspections.',

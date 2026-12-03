@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ChecklistItem, ChecklistSectionWithItems } from '../../../domain/hse';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
@@ -17,23 +17,52 @@ export function DeleteChecklistDialog({
   target: DeleteTarget;
   onClose(): void;
 }) {
+  const { deleteSection, deleteItem } = useHSEChecklistActions();
+  return (
+    <DeleteChecklistConfirmation
+      name={target.kind === 'section' ? target.section.name_en : target.item.check_text_en}
+      checkpointCount={target.kind === 'section' ? target.section.items.length : undefined}
+      pending={deleteSection.isPending || deleteItem.isPending}
+      onClose={onClose}
+      onDelete={async () => {
+        if (target.kind === 'section') await deleteSection.mutateAsync(target.section.id);
+        else await deleteItem.mutateAsync(target.item.id);
+      }}
+    />
+  );
+}
+
+export function DeleteChecklistConfirmation({
+  name,
+  checkpointCount,
+  pending,
+  readOnly = false,
+  onDelete,
+  onClose,
+}: {
+  name: string;
+  checkpointCount?: number;
+  pending: boolean;
+  readOnly?: boolean;
+  onDelete(): Promise<void>;
+  onClose(): void;
+}) {
   const { t } = useTranslation();
   const toast = useToast();
-  const { deleteSection, deleteItem } = useHSEChecklistActions();
   const [error, setError] = useState<string | null>(null);
-  const pending = deleteSection.isPending || deleteItem.isPending;
+  const submitting = useRef(false);
   async function remove() {
-    if (pending) return;
+    if (pending || readOnly || submitting.current) return;
+    submitting.current = true;
     setError(null);
     try {
-      if (target.kind === 'section') await deleteSection.mutateAsync(target.section.id);
-      else await deleteItem.mutateAsync(target.item.id);
+      await onDelete();
       toast.show(t('checklistUI.deleted'));
       onClose();
     } catch (cause) {
-      const message = checklistError(cause, t);
-      setError(message);
-      toast.show(message);
+      setError(checklistError(cause, t));
+    } finally {
+      submitting.current = false;
     }
   }
   return (
@@ -43,12 +72,16 @@ export function DeleteChecklistDialog({
         if (!pending) onClose();
       }}
     >
-      <div className="checklist-delete">
+      <div className="checklist-delete" aria-busy={pending}>
+        <p dir="auto">
+          <strong>{name}</strong>
+        </p>
         <p>
-          {target.kind === 'section'
-            ? t('checklistUI.deleteSectionWarning', { count: target.section.items.length })
+          {checkpointCount !== undefined
+            ? t('checklistUI.deleteSectionWarning', { count: checkpointCount })
             : t('checklistUI.deleteCheckpointWarning')}
         </p>
+        {readOnly && <p role="status">{t('checklistEditor.noLongerEditable')}</p>}
         {error && <ErrorMessage error={error} />}
         <div className="checklist-dialog-actions">
           <button type="button" disabled={pending} onClick={onClose}>
@@ -57,7 +90,7 @@ export function DeleteChecklistDialog({
           <button
             type="button"
             className="checklist-danger"
-            disabled={pending}
+            disabled={pending || readOnly}
             onClick={() => void remove()}
           >
             {t('checklistUI.confirmDelete')}

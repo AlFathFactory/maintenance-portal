@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/src/services/hse/index.ts*', (route) =>
     route.fulfill({
       contentType: 'application/javascript',
-      body: 'export { hseChecklistRepository } from "/tests/browser/fixtures/checklistLibrary.tsx";',
+      body: 'export { hseChecklistRepository, hseRepository } from "/tests/browser/fixtures/checklistLibrary.tsx";',
     }),
   );
 });

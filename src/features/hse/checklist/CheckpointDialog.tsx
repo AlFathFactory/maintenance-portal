@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ChecklistItem, ChecklistSectionWithItems } from '../../../domain/hse';
+import type { HSEChecklistItemUpdateInput } from '../../../domain/hseChecklist';
 import { validateItemCreate, validateItemUpdate } from '../../../services/hse/validation';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import { ChecklistDialog } from './ChecklistDialog';
@@ -17,66 +18,151 @@ export function CheckpointDialog({
   item?: ChecklistItem;
   onClose(): void;
 }) {
+  const { createItem, updateItem } = useHSEChecklistActions();
+  return (
+    <CheckpointForm
+      item={item}
+      sectionName={section.name_en}
+      pending={createItem.isPending || updateItem.isPending}
+      onClose={onClose}
+      onSave={async ({ check_text_en }) => {
+        const fields = { check_text_en };
+        if (item) {
+          validateItemUpdate(fields);
+          await updateItem.mutateAsync({ id: item.id, input: fields });
+        } else {
+          const input = {
+            ...fields,
+            section_id: section.id,
+            template_version: section.template_version,
+            sort_order: nextSortOrder(section.items.map((entry) => entry.sort_order)),
+          };
+          validateItemCreate(input);
+          await createItem.mutateAsync(input);
+        }
+      }}
+    />
+  );
+}
+
+type CheckpointFields = HSEChecklistItemUpdateInput & { check_text_en: string };
+
+export function CheckpointForm({
+  sectionName,
+  item,
+  generic = false,
+  pending,
+  readOnly = false,
+  onSave,
+  onClose,
+}: {
+  sectionName: string;
+  item?: CheckpointFields;
+  generic?: boolean;
+  pending: boolean;
+  readOnly?: boolean;
+  onSave(fields: CheckpointFields): Promise<void>;
+  onClose(): void;
+}) {
   const { t } = useTranslation();
   const toast = useToast();
-  const { createItem, updateItem } = useHSEChecklistActions();
   const [text, setText] = useState(item?.check_text_en ?? '');
+  const [arabic, setArabic] = useState(item?.check_text_ar ?? '');
+  const [descriptionEnglish, setDescriptionEnglish] = useState(item?.description_en ?? '');
+  const [descriptionArabic, setDescriptionArabic] = useState(item?.description_ar ?? '');
   const [error, setError] = useState<string | null>(null);
-  const pending = createItem.isPending || updateItem.isPending;
+  const submitting = useRef(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || readOnly || submitting.current) return;
+    submitting.current = true;
     setError(null);
     try {
-      const check_text_en = text.trim();
-      if (item) {
-        const input = { check_text_en };
-        validateItemUpdate(input);
-        await updateItem.mutateAsync({ id: item.id, input });
-      } else {
-        const input = {
-          check_text_en,
-          section_id: section.id,
-          template_version: section.template_version,
-          sort_order: nextSortOrder(section.items.map((entry) => entry.sort_order)),
-        };
-        validateItemCreate(input);
-        await createItem.mutateAsync(input);
-      }
+      await onSave({
+        check_text_en: text.trim(),
+        ...(generic
+          ? {
+              check_text_ar: arabic.trim() || null,
+              description_en: descriptionEnglish.trim() || null,
+              description_ar: descriptionArabic.trim() || null,
+            }
+          : {}),
+      });
       toast.show(t('checklistUI.saved'));
       onClose();
     } catch (cause) {
-      const message = checklistError(cause, t);
-      setError(message);
-      toast.show(message);
+      setError(checklistError(cause, t));
+    } finally {
+      submitting.current = false;
     }
   }
   return (
     <ChecklistDialog
       title={t(item ? 'checklistUI.editCheckpoint' : 'checklistUI.addCheckpoint')}
-      subtitle={section.name_en}
+      subtitle={sectionName}
       onClose={() => {
         if (!pending) onClose();
       }}
     >
-      <form className="checklist-form" onSubmit={(event) => void submit(event)}>
-        <label>
-          {t('checklistUI.checkpointText')}
-          <textarea
-            required
-            rows={5}
-            lang="en"
-            dir="ltr"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </label>
+      <form className="checklist-form" aria-busy={pending} onSubmit={(event) => void submit(event)}>
+        <fieldset className="checklist-fields" disabled={pending || readOnly}>
+          <label>
+            {t('checklistUI.checkpointText')}
+            <textarea
+              required
+              maxLength={generic ? 2000 : undefined}
+              rows={5}
+              lang="en"
+              dir="ltr"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+          </label>
+          {generic && (
+            <>
+              <label>
+                {t('checklistEditor.checkpointArabic')}
+                <textarea
+                  rows={4}
+                  maxLength={2000}
+                  lang="ar"
+                  dir="rtl"
+                  value={arabic}
+                  onChange={(event) => setArabic(event.target.value)}
+                />
+              </label>
+              <label>
+                {t('checklistCreate.description_en')}
+                <textarea
+                  rows={3}
+                  maxLength={4000}
+                  lang="en"
+                  dir="ltr"
+                  value={descriptionEnglish}
+                  onChange={(event) => setDescriptionEnglish(event.target.value)}
+                />
+              </label>
+              <label>
+                {t('checklistCreate.description_ar')}
+                <textarea
+                  rows={3}
+                  maxLength={4000}
+                  lang="ar"
+                  dir="rtl"
+                  value={descriptionArabic}
+                  onChange={(event) => setDescriptionArabic(event.target.value)}
+                />
+              </label>
+            </>
+          )}
+        </fieldset>
+        {readOnly && <p role="status">{t('checklistEditor.noLongerEditable')}</p>}
         {error && <ErrorMessage error={error} />}
         <div className="checklist-dialog-actions">
           <button type="button" onClick={onClose} disabled={pending}>
             {t('checklistUI.cancel')}
           </button>
-          <button type="submit" className="checklist-primary" disabled={pending}>
+          <button type="submit" className="checklist-primary" disabled={pending || readOnly}>
             {t('checklistUI.save')}
           </button>
         </div>
