@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HSEChecklistVersion } from '../../../domain/hseChecklist';
 import { checklistDate } from './checklistModel';
@@ -6,17 +7,26 @@ export function ChecklistVersionPanel({
   versions,
   selectedId,
   onSelect,
+  disabled = false,
+  selectRef,
 }: {
   versions: HSEChecklistVersion[];
   selectedId: string | null;
   onSelect(id: string): void;
+  disabled?: boolean;
+  selectRef?: Ref<HTMLSelectElement>;
 }) {
   const { t, i18n } = useTranslation();
   return (
     <div className="checklist-version-panel checklist-details-versions">
       <label className="checklist-version-select">
         {t('checklistUI.selectVersion')}
-        <select value={selectedId ?? ''} onChange={(event) => onSelect(event.target.value)}>
+        <select
+          ref={selectRef}
+          disabled={disabled}
+          value={selectedId ?? ''}
+          onChange={(event) => onSelect(event.target.value)}
+        >
           <option value="" disabled>
             {t('checklistUI.selectVersion')}
           </option>
@@ -37,6 +47,7 @@ export function ChecklistVersionPanel({
           <button
             key={version.id}
             type="button"
+            disabled={disabled}
             className={selectedId === version.id ? 'selected' : ''}
             aria-pressed={selectedId === version.id}
             onClick={() => onSelect(version.id)}

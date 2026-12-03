@@ -551,6 +551,34 @@ export const en = {
     importedNotice: 'This version is a preserved historical snapshot and cannot be changed.',
     noDate: 'Not available',
   },
+  checklistLifecycle: {
+    actions: 'Version actions',
+    publish: 'Publish Version',
+    create: 'Create New Version',
+    confirmPublish: 'Confirm Publish',
+    confirmCreate: 'Confirm New Version',
+    publishWarning:
+      'Publishing this version makes its checklist content read-only. If another version is currently Published, the system will archive it automatically.',
+    createWarning:
+      'This will create a new Draft using the selected version’s sections and checkpoints. The source version will remain unchanged.',
+    counts: '{{sections}} sections · {{points}} checkpoints',
+    existingDraft: 'This checklist already has a Draft. Open it to continue.',
+    importedDraft:
+      'A preserved historical Draft prevents creating another version of this checklist.',
+    openDraft: 'Open Draft V{{version}}',
+    pending: 'Saving version changes…',
+    published: 'Checklist version published.',
+    created: 'New Draft version created.',
+    incomplete:
+      'Add at least one section and at least one checkpoint in every section before publishing.',
+    ordering:
+      'Section or checkpoint numbering has gaps. Its ordering must be corrected before this version can be published.',
+    protected: 'This action would change protected checklist history and cannot be completed.',
+    unavailable:
+      'This checklist or source version is unavailable. Review the refreshed version list.',
+    stateChanged:
+      'This action is unavailable in the current checklist state. Review the refreshed version and try again.',
+  },
   checklistEditor: {
     intro: 'Edit sections and inspection points in this Draft.',
     keyHint: 'Use 1–80 lowercase English letters, digits or underscores, starting with a letter.',

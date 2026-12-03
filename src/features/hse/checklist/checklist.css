@@ -675,3 +675,19 @@
 .checklist-form textarea {
   resize: vertical;
 }
+
+.checklist-lifecycle-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.checklist-lifecycle-actions button:disabled,
+.checklist-details-versions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.checklist-lifecycle-dialog {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #355c60;
+  line-height: 1.6;
+}

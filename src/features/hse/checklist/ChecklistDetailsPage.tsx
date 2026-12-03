@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { isUUID } from '../../../services/hse/validation';
@@ -6,6 +7,7 @@ import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import { useAuth } from '../../auth/AuthProvider';
 import { GenericChecklistEditor } from './GenericChecklistEditor';
 import { ChecklistVersionPanel } from './ChecklistVersionPanel';
+import { ChecklistVersionActions } from './ChecklistVersionActions';
 import {
   checklistDate,
   checklistError,
@@ -49,6 +51,8 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
   const { t, i18n } = useTranslation();
   const { hseRole } = useAuth();
   const [params, setParams] = useSearchParams();
+  const [lifecyclePending, setLifecyclePending] = useState(false);
+  const versionSelect = useRef<HTMLSelectElement>(null);
   const templateQuery = useHSEChecklistTemplate(templateId);
   const template = templateQuery.data;
   const versionsQuery = useHSEGenericChecklistVersions(
@@ -80,7 +84,7 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
     const next = new URLSearchParams(params);
     if (id) next.set('versionId', id);
     else next.delete('versionId');
-    setParams(next);
+    if (next.toString() !== params.toString()) setParams(next);
   }
 
   const denied = [templateQuery, versionsQuery, detailsQuery].find(
@@ -165,7 +169,11 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
             <ChecklistVersionPanel
               versions={versions}
               selectedId={selected?.id ?? null}
-              onSelect={selectVersion}
+              onSelect={(id) => {
+                if (!lifecyclePending) selectVersion(id);
+              }}
+              disabled={lifecyclePending}
+              selectRef={versionSelect}
             />
           )}
           {versions.length === 0 && requested === null ? (
@@ -185,6 +193,26 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
             invalidVersion
           ) : (
             <>
+              <ChecklistVersionActions
+                key={`actions-${details.version_id}`}
+                template={template}
+                version={selected}
+                details={details}
+                versions={versions}
+                ready={
+                  !templateQuery.isFetching && !versionsQuery.isFetching && !detailsQuery.isFetching
+                }
+                onSelect={selectVersion}
+                onPendingChange={setLifecyclePending}
+                fallbackFocusRef={versionSelect}
+                onReconcile={async () => {
+                  await Promise.allSettled([
+                    templateQuery.refetch(),
+                    versionsQuery.refetch(),
+                    detailsQuery.refetch(),
+                  ]);
+                }}
+              />
               {(details.legacy_chain_version !== null ||
                 selected.legacy_chain_version !== null) && (
                 <p className="checklist-notice">
@@ -230,7 +258,7 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
               <GenericChecklistEditor
                 key={details.version_id}
                 details={details}
-                editable={editable}
+                editable={editable && !lifecyclePending}
               />
             </>
           )}

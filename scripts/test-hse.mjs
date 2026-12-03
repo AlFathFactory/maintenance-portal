@@ -1273,3 +1273,148 @@ test('generic editing eligibility fails closed for every role, lifecycle and ide
     false,
   );
 });
+
+test('version publication shares strict native Draft eligibility and cloning enforces verified source rules', () => {
+  const template = { id, is_active: true };
+  const source = {
+    id: userId,
+    template_id: id,
+    state: 'published',
+    legacy_chain_version: null,
+    version_number: 2,
+  };
+  const details = {
+    template_id: id,
+    version_id: userId,
+    state: 'published',
+    legacy_chain_version: null,
+    is_active: true,
+    version_number: 2,
+  };
+  const create = (role = 'hse_engineer', t = template, v = source, d = details, versions = [v]) =>
+    checklistModel.canCreateGenericChecklistVersion(role, t, v, d, versions);
+  assert.equal(create(), true);
+  assert.equal(
+    create(
+      'hse_engineer',
+      template,
+      { ...source, state: 'archived' },
+      { ...details, state: 'archived' },
+    ),
+    true,
+  );
+  assert.equal(
+    create(
+      'hse_engineer',
+      template,
+      { ...source, legacy_chain_version: 1 },
+      { ...details, legacy_chain_version: 1 },
+    ),
+    true,
+  );
+  assert.equal(
+    create('hse_engineer', template, { ...source, state: 'draft' }, { ...details, state: 'draft' }),
+    false,
+  );
+  assert.equal(create('hse_supervisor'), false);
+  assert.equal(create(null), false);
+  assert.equal(create('hse_engineer', { ...template, is_active: false }), false);
+  assert.equal(create('hse_engineer', template, source, { ...details, is_active: false }), false);
+  assert.equal(create('hse_engineer', template, source, details, []), false);
+  assert.equal(
+    checklistModel.canCreateGenericChecklistVersion(
+      'hse_engineer',
+      template,
+      source,
+      details,
+      undefined,
+    ),
+    false,
+  );
+  assert.equal(
+    create('hse_engineer', template, source, details, [
+      source,
+      { ...source, id, state: 'draft', legacy_chain_version: 2 },
+    ]),
+    false,
+  );
+  assert.equal(
+    create('hse_engineer', template, source, details, [
+      source,
+      { ...source, id, template_id: userId, state: 'draft' },
+    ]),
+    true,
+  );
+  for (const legacy_chain_version of [undefined, -1, 0, NaN])
+    assert.equal(
+      create(
+        'hse_engineer',
+        template,
+        { ...source, legacy_chain_version },
+        { ...details, legacy_chain_version },
+      ),
+      false,
+    );
+  assert.equal(
+    create('hse_engineer', template, source, { ...details, legacy_chain_version: 1 }),
+    false,
+  );
+  assert.equal(create('hse_engineer', template, { ...source, template_id: userId }), false);
+  assert.equal(
+    create('hse_engineer', template, source, { ...details, template_id: userId }),
+    false,
+  );
+  assert.equal(create('hse_engineer', template, source, { ...details, version_id: id }), false);
+  assert.equal(create('hse_engineer', template, source, { ...details, state: 'archived' }), false);
+  assert.equal(
+    create(
+      'hse_engineer',
+      template,
+      { ...source, version_number: undefined },
+      { ...details, version_number: undefined },
+    ),
+    false,
+  );
+  const draft = { ...source, state: 'draft' };
+  const draftDetails = { ...details, state: 'draft' };
+  assert.equal(
+    checklistModel.canPublishGenericChecklist('hse_engineer', template, draft, draftDetails),
+    true,
+  );
+  for (const state of ['published', 'archived'])
+    assert.equal(
+      checklistModel.canPublishGenericChecklist(
+        'hse_engineer',
+        template,
+        { ...draft, state },
+        { ...draftDetails, state },
+      ),
+      false,
+    );
+  assert.equal(
+    checklistModel.canPublishGenericChecklist(
+      'hse_engineer',
+      template,
+      { ...draft, legacy_chain_version: 2 },
+      { ...draftDetails, legacy_chain_version: 2 },
+    ),
+    false,
+  );
+  assert.equal(
+    checklistModel.canPublishGenericChecklist('hse_supervisor', template, draft, draftDetails),
+    false,
+  );
+  assert.equal(
+    checklistModel.canPublishGenericChecklist(null, template, draft, draftDetails),
+    false,
+  );
+  assert.equal(
+    checklistModel.canPublishGenericChecklist(
+      'hse_engineer',
+      { ...template, is_active: false },
+      draft,
+      draftDetails,
+    ),
+    false,
+  );
+});

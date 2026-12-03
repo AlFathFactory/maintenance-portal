@@ -27,6 +27,7 @@ import type {
   HSEChecklistTemplate,
   HSEChecklistVersion,
   HSEChecklistVersionDetails,
+  HSEChecklistVersionCreateInput,
 } from '../../../src/domain/hseChecklist';
 import type { HSERole } from '../../../src/features/auth/hseMembership';
 import { HSEError, type HSEErrorCode } from '../../../src/services/hse/errors';
@@ -79,6 +80,7 @@ const detailIds = {
   otherVersion: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   createdTemplate: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   createdVersion: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  clonedVersion: 'f4444444-4444-4444-8444-444444444444',
 };
 type DetailStage = 'template' | 'versions' | 'content';
 const detailMode = options.get('detail');
@@ -92,6 +94,7 @@ for (const stage of ['template', 'versions', 'content'] as const) {
 }
 async function detailResponse<T>(method: DetailStage, id: string, value: T): Promise<T> {
   window.checklistLibraryTest.detailCalls.push({ method, id });
+  await detailHolds.get(method)?.promise;
   const delay = detailDelays.get(method);
   if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
   const failure = detailFailures.get(method);
@@ -99,7 +102,7 @@ async function detailResponse<T>(method: DetailStage, id: string, value: T): Pro
   return value;
 }
 const timestamp = '2026-12-01T10:00:00Z';
-function detailVersions(templateId: string): HSEChecklistVersion[] {
+function seedVersions(templateId: string): HSEChecklistVersion[] {
   if (detailMode === 'noVersions') return [];
   const versions: HSEChecklistVersion[] = [
     [detailIds.draft, 3, 'draft'],
@@ -132,6 +135,10 @@ function detailVersions(templateId: string): HSEChecklistVersion[] {
   versions[0].state = draftState;
   versions[0].legacy_chain_version = draftImported;
   if (detailMode === 'draftOnly') return [versions[0]];
+  if (['noDraft', 'longNoDraft', 'importedSource'].includes(detailMode ?? '')) {
+    if (detailMode === 'importedSource') versions[1].legacy_chain_version = 1;
+    return versions.filter((version) => version.state !== 'draft');
+  }
   if (detailMode === 'noPublished') versions[1].state = 'archived';
   if (detailMode === 'archived')
     versions.forEach((version) => {
@@ -146,6 +153,10 @@ function detailVersions(templateId: string): HSEChecklistVersion[] {
       template_id: detailIds.otherTemplate,
     });
   return versions;
+}
+const versionRecords = new Map<string, HSEChecklistVersion[]>();
+function detailVersions(templateId: string) {
+  return versionRecords.get(templateId) ?? seedVersions(templateId);
 }
 function baseDetailContent(versionId: string): HSEChecklistVersionDetails | null {
   if (detailMode === 'contentMissing') return null;
@@ -210,7 +221,9 @@ function baseDetailContent(versionId: string): HSEChecklistVersionDetails | null
   if (detailMode === 'empty') sections.splice(0);
   if (templateId === detailIds.createdTemplate) sections.splice(0);
   if (detailMode === 'emptySection') sections[1].items.splice(0);
-  if (detailMode === 'long') {
+  if (detailMode === 'draftEmptySection') sections[0].items.splice(0);
+  if (detailMode === 'orderingGap') sections[0].sort_order = 3;
+  if (detailMode === 'long' || detailMode === 'longNoDraft') {
     sections[0].name_en = 'LongSectionName'.repeat(20);
     sections[0].name_ar = 'اسمقسمطويل'.repeat(20);
     sections[0].items[0].check_text_en = 'LongCheckpointText'.repeat(30);
@@ -225,7 +238,7 @@ function baseDetailContent(versionId: string): HSEChecklistVersionDetails | null
     version_number: version.version_number,
     state: version.state,
     legacy_chain_version: version.legacy_chain_version,
-    is_active: detailMode !== 'inactive' && templateId === detailIds.template && rows[0].is_active,
+    is_active: rows.find((row) => row.template_id === templateId)?.is_active === true,
     sections,
   };
 }
@@ -237,13 +250,14 @@ function detailContent(versionId: string) {
   return base && edited ? { ...base, sections: edited.sections } : base;
 }
 let mutationFailure: HSEErrorCode | null = null;
+let mutationMessage = 'sensitive database diagnostic';
+const detailHolds = new Map<DetailStage, { promise: Promise<void>; release(): void }>();
 let mutationHold: Promise<void> | null = null;
 let releaseMutation: (() => void) | undefined;
 async function mutate(method: string, input: unknown) {
   window.checklistLibraryTest.mutationCalls.push({ method, input });
   await mutationHold;
-  if (mutationFailure)
-    throw new HSEError(mutationFailure, { cause: 'sensitive database diagnostic' });
+  if (mutationFailure) throw new HSEError(mutationFailure, { cause: { message: mutationMessage } });
 }
 function mutableDetails(versionId: string) {
   const details = detailContent(versionId);
@@ -252,7 +266,8 @@ function mutableDetails(versionId: string) {
   return details;
 }
 function findSection(id: string) {
-  for (const version of [detailIds.draft, detailIds.createdVersion]) {
+  for (const version of [detailIds.draft, detailIds.createdVersion, detailIds.clonedVersion]) {
+    if (!detailContent(version)) continue;
     const details = mutableDetails(version);
     const section = details.sections.find((entry) => entry.id === id);
     if (section) return { details, section };
@@ -260,7 +275,8 @@ function findSection(id: string) {
   throw new HSEError('NOT_FOUND');
 }
 function findItem(id: string) {
-  for (const version of [detailIds.draft, detailIds.createdVersion]) {
+  for (const version of [detailIds.draft, detailIds.createdVersion, detailIds.clonedVersion]) {
+    if (!detailContent(version)) continue;
     const details = mutableDetails(version);
     for (const section of details.sections) {
       const item = section.items.find((entry) => entry.id === id);
@@ -379,7 +395,108 @@ let creationHold: Promise<void> | null = null;
 let releaseCreation: (() => void) | undefined;
 let delay = options.get('mode') === 'loading' ? 60_000 : 0;
 let emptyLater = options.get('mode') === 'outOfRange';
+// These mocks model server-side lifecycle changes; production UI never copies content or allocates versions.
+function publishVersion(versionId: string) {
+  const details = mutableDetails(versionId);
+  const versions = detailVersions(details.template_id);
+  const version = versions.find((entry) => entry.id === versionId);
+  if (!version || !rows.find((row) => row.template_id === details.template_id)?.is_active)
+    throw new HSEError('INVALID_STATE');
+  if (version.state !== 'draft') throw new HSEError('INVALID_STATE');
+  if (
+    version.legacy_chain_version !== null ||
+    versions.some((entry) => entry.state === 'published' && entry.legacy_chain_version !== null)
+  )
+    throw new HSEError('IMMUTABLE_RECORD');
+  if (!details.sections.length || details.sections.some((section) => !section.items.length))
+    throw new HSEError('INVALID_STATE', {
+      cause: { message: 'Every checklist section must contain at least one point' },
+    });
+  if (
+    details.sections.some(
+      (section, index) =>
+        section.sort_order !== index + 1 ||
+        section.items.some((item, pointIndex) => item.sort_order !== pointIndex + 1),
+    )
+  )
+    throw new HSEError('INVALID_STATE', {
+      cause: { message: 'Section and checkpoint ordering must be contiguous, starting at 1' },
+    });
+  const published = {
+    ...version,
+    state: 'published' as const,
+    published_at: timestamp,
+    published_by: 'member',
+  };
+  versionRecords.set(
+    details.template_id,
+    versions.map((entry) =>
+      entry.id === versionId
+        ? published
+        : entry.state === 'published'
+          ? { ...entry, state: 'archived' }
+          : entry,
+    ),
+  );
+  const row = rows.find((row) => row.template_id === details.template_id);
+  if (row) {
+    row.published_version = version.version_number;
+    row.draft_version = null;
+    row.section_count = details.sections.length;
+    row.point_count = details.sections.reduce((sum, section) => sum + section.items.length, 0);
+  }
+  return published;
+}
+function cloneVersion(input: HSEChecklistVersionCreateInput) {
+  const source = mutableDetails(input.source_version_id);
+  const versions = detailVersions(input.template_id);
+  if (versions.some((entry) => entry.state === 'draft')) throw new HSEError('DUPLICATE_RECORD');
+  if (!rows.find((row) => row.template_id === input.template_id)?.is_active)
+    throw new HSEError('NOT_FOUND');
+  if (source.template_id !== input.template_id || !['published', 'archived'].includes(source.state))
+    throw new HSEError('INVALID_STATE');
+  const version = {
+    id: detailIds.clonedVersion,
+    template_id: input.template_id,
+    version_number: Math.max(...versions.map((entry) => entry.version_number)) + 1,
+    state: 'draft' as const,
+    legacy_chain_version: null,
+    created_at: timestamp,
+    created_by: 'member',
+    published_at: null,
+    published_by: null,
+  };
+  const content = structuredClone(source);
+  content.sections.forEach((section) => {
+    section.id = crypto.randomUUID();
+    section.items.forEach((item) => {
+      item.id = crypto.randomUUID();
+    });
+  });
+  editedContent.set(version.id, {
+    ...content,
+    version_id: version.id,
+    version_number: version.version_number,
+    state: 'draft',
+    legacy_chain_version: null,
+  });
+  versionRecords.set(input.template_id, [version, ...versions]);
+  const row = rows.find((row) => row.template_id === input.template_id);
+  if (row) {
+    row.draft_version = version.version_number;
+    row.latest_version = version.version_number;
+  }
+  return version.id;
+}
 export const hseChecklistRepository = {
+  async publishChecklistVersion(versionId: string) {
+    await mutate('publishVersion', versionId);
+    return publishVersion(versionId);
+  },
+  async createChecklistVersion(input: HSEChecklistVersionCreateInput) {
+    await mutate('createVersion', input);
+    return cloneVersion(input);
+  },
   async createChecklistSection(input: HSEChecklistSectionCreateInput) {
     await mutate('createSection', input);
     const details = mutableDetails(input.version_id);
@@ -447,8 +564,14 @@ export const hseChecklistRepository = {
         : {
             id,
             code: row.code,
-            name_en: detailMode === 'long' ? 'LongChecklistName'.repeat(20) : row.name_en,
-            name_ar: detailMode === 'long' ? 'اسمقائمةطويل'.repeat(20) : row.name_ar,
+            name_en:
+              detailMode === 'long' || detailMode === 'longNoDraft'
+                ? 'LongChecklistName'.repeat(20)
+                : row.name_en,
+            name_ar:
+              detailMode === 'long' || detailMode === 'longNoDraft'
+                ? 'اسمقائمةطويل'.repeat(20)
+                : row.name_ar,
             description_en: row.description_en,
             description_ar: detailMode === 'fallbackDescriptions' ? null : row.description_ar,
             is_active: row.is_active,
@@ -516,8 +639,29 @@ window.checklistLibraryTest = {
   ids: detailIds,
   mutationCalls: [],
   legacyMutationCalls: [],
-  setMutationFailure(code) {
+  setMutationFailure(code, message) {
     mutationFailure = code;
+    mutationMessage = message ?? 'sensitive database diagnostic';
+  },
+  holdDetails(stage) {
+    let release = () => {};
+    const promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    detailHolds.set(stage, { promise, release });
+  },
+  releaseDetails(stage) {
+    detailHolds.get(stage)?.release();
+    detailHolds.delete(stage);
+  },
+  addConcurrentDraft() {
+    return cloneVersion({
+      template_id: detailIds.template,
+      source_version_id: detailIds.published,
+    });
+  },
+  publishConcurrently() {
+    return publishVersion(detailIds.draft);
   },
   holdMutation() {
     mutationHold = new Promise<void>((resolve) => {
@@ -582,7 +726,11 @@ declare global {
       ids: typeof detailIds;
       mutationCalls: { method: string; input: unknown }[];
       legacyMutationCalls: { method: string; input: unknown[] }[];
-      setMutationFailure(code: HSEErrorCode | null): void;
+      setMutationFailure(code: HSEErrorCode | null, message?: string): void;
+      holdDetails(stage: DetailStage): void;
+      releaseDetails(stage: DetailStage): void;
+      addConcurrentDraft(): string;
+      publishConcurrently(): HSEChecklistVersion;
       holdMutation(): void;
       releaseMutation(): void;
       changeDraft(state: HSEChecklistVersion['state'], imported?: number | null): void;

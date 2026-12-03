@@ -107,11 +107,87 @@ export function canEditGenericChecklist(
     details.is_active === true &&
     isUUID(template.id) &&
     isUUID(version.id) &&
+    Number.isInteger(version.version_number) &&
+    version.version_number > 0 &&
     version.template_id?.toLowerCase() === template.id.toLowerCase() &&
     details.template_id?.toLowerCase() === template.id.toLowerCase() &&
     details.version_id?.toLowerCase() === version.id.toLowerCase() &&
     details.version_number === version.version_number,
   );
+}
+
+/** Publication has the same membership, identity and native Draft requirements as editing. */
+export const canPublishGenericChecklist = canEditGenericChecklist;
+
+/** Verified RPC contract: Published/Archived sources, including imports; one Draft per template. */
+export function canCreateGenericChecklistVersion(
+  role: HSERole | null,
+  template: HSEChecklistTemplate | null | undefined,
+  source: HSEChecklistVersion | null | undefined,
+  details: HSEChecklistVersionDetails | null | undefined,
+  versions: HSEChecklistVersion[] | undefined,
+): boolean {
+  return Boolean(
+    role === 'hse_engineer' &&
+    template?.is_active === true &&
+    details?.is_active === true &&
+    source &&
+    (source.state === 'published' || source.state === 'archived') &&
+    details.state === source.state &&
+    (source.legacy_chain_version === null ||
+      (typeof source.legacy_chain_version === 'number' &&
+        Number.isInteger(source.legacy_chain_version) &&
+        source.legacy_chain_version > 0)) &&
+    details.legacy_chain_version === source.legacy_chain_version &&
+    isUUID(template.id) &&
+    isUUID(source.id) &&
+    Number.isInteger(source.version_number) &&
+    source.version_number > 0 &&
+    source.template_id?.toLowerCase() === template.id.toLowerCase() &&
+    details.template_id?.toLowerCase() === template.id.toLowerCase() &&
+    details.version_id?.toLowerCase() === source.id.toLowerCase() &&
+    details.version_number === source.version_number &&
+    versions?.some(
+      (version) =>
+        version.id.toLowerCase() === source.id.toLowerCase() &&
+        version.template_id.toLowerCase() === template.id.toLowerCase() &&
+        version.state === source.state &&
+        version.legacy_chain_version === source.legacy_chain_version,
+    ) &&
+    !versions.some(
+      (version) =>
+        version.template_id.toLowerCase() === template.id.toLowerCase() &&
+        version.state === 'draft',
+    ),
+  );
+}
+
+export function checklistVersionError(
+  cause: unknown,
+  action: 'publish' | 'create',
+  t: TFunction,
+): string {
+  if (cause instanceof HSEError) {
+    const detail = cause.cause;
+    const message =
+      detail && typeof detail === 'object' && 'message' in detail ? String(detail.message) : '';
+    if (cause.code === 'DUPLICATE_RECORD')
+      return t(
+        action === 'create'
+          ? 'checklistLifecycle.existingDraft'
+          : 'checklistLifecycle.stateChanged',
+      );
+    if (cause.code === 'IMMUTABLE_RECORD') return t('checklistLifecycle.protected');
+    if (cause.code === 'NOT_FOUND') return t('checklistLifecycle.unavailable');
+    if (cause.code === 'INVALID_STATE' || cause.code === 'INVALID_INPUT') {
+      if (action === 'publish' && /must contain sections|section must contain/i.test(message))
+        return t('checklistLifecycle.incomplete');
+      if (action === 'publish' && /ordering must be contiguous/i.test(message))
+        return t('checklistLifecycle.ordering');
+      return t('checklistLifecycle.stateChanged');
+    }
+  }
+  return checklistError(cause, t);
 }
 
 export function nextSortOrder(orders: number[]): number {
