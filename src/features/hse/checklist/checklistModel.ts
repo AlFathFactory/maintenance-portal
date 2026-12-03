@@ -11,7 +11,7 @@ import type {
   HSEChecklistVersion,
   HSEChecklistVersionDetails,
 } from '../../../domain/hseChecklist';
-import { isUUID } from '../../../services/hse/validation';
+import { assertChecklistReorderIds, assertUUID, isUUID } from '../../../services/hse/validation';
 
 /** Only the fields the renderer needs; both legacy rows and generic projections fit. */
 export interface ChecklistDisplayItem {
@@ -192,6 +192,55 @@ export function checklistVersionError(
 
 export function nextSortOrder(orders: number[]): number {
   return orders.reduce((highest, order) => Math.max(highest, order), 0) + 1;
+}
+
+export type ChecklistMoveDirection = -1 | 1;
+
+/** Full UUID sequence for an adjacent move; a boundary is a no-op, never a write. */
+export function moveChecklistId(
+  entries: readonly { id: string }[],
+  id: string,
+  direction: ChecklistMoveDirection,
+): string[] | null {
+  const ids = entries.map((entry) => entry.id);
+  assertChecklistReorderIds(ids);
+  assertUUID(id);
+  if (direction !== -1 && direction !== 1) throw new HSEError('INVALID_INPUT');
+  const index = ids.findIndex((value) => value.toLowerCase() === id.toLowerCase());
+  if (index < 0) throw new HSEError('NOT_FOUND');
+  const destination = index + direction;
+  if (destination < 0 || destination >= ids.length) return null;
+  [ids[index], ids[destination]] = [ids[destination], ids[index]];
+  return ids;
+}
+
+export function hasChecklistOrderGaps(entries: readonly { sort_order: number }[]): boolean {
+  return entries.some((entry, index) => entry.sort_order !== index + 1);
+}
+
+export function sameChecklistOrder(
+  before: readonly { id: string; sort_order: number }[],
+  after: readonly { id: string; sort_order: number }[],
+): boolean {
+  return (
+    before.length === after.length &&
+    before.every(
+      (entry, index) =>
+        entry.id.toLowerCase() === after[index].id.toLowerCase() &&
+        entry.sort_order === after[index].sort_order,
+    )
+  );
+}
+
+export function checklistOrderError(cause: unknown, t: TFunction): string {
+  if (cause instanceof HSEError) {
+    if (['INVALID_INPUT', 'NOT_FOUND', 'DUPLICATE_RECORD'].includes(cause.code))
+      return t('checklistOrder.conflict');
+    if (cause.code === 'IMMUTABLE_RECORD' || cause.code === 'INVALID_STATE')
+      return t('checklistLifecycle.stateChanged');
+    if (cause.code !== 'UNKNOWN_ERROR') return checklistError(cause, t);
+  }
+  return t('checklistOrder.failed');
 }
 
 export function assertUniqueSectionKey(

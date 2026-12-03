@@ -52,6 +52,7 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
   const { hseRole } = useAuth();
   const [params, setParams] = useSearchParams();
   const [lifecyclePending, setLifecyclePending] = useState(false);
+  const [reorderPending, setReorderPending] = useState(false);
   const versionSelect = useRef<HTMLSelectElement>(null);
   const templateQuery = useHSEChecklistTemplate(templateId);
   const template = templateQuery.data;
@@ -170,9 +171,9 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
               versions={versions}
               selectedId={selected?.id ?? null}
               onSelect={(id) => {
-                if (!lifecyclePending) selectVersion(id);
+                if (!lifecyclePending && !reorderPending) selectVersion(id);
               }}
-              disabled={lifecyclePending}
+              disabled={lifecyclePending || reorderPending}
               selectRef={versionSelect}
             />
           )}
@@ -204,6 +205,7 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
                 }
                 onSelect={selectVersion}
                 onPendingChange={setLifecyclePending}
+                editorPending={reorderPending}
                 fallbackFocusRef={versionSelect}
                 onReconcile={async () => {
                   await Promise.allSettled([
@@ -259,6 +261,10 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
                 key={details.version_id}
                 details={details}
                 editable={editable && !lifecyclePending}
+                reorderReady={
+                  !templateQuery.isFetching && !versionsQuery.isFetching && !detailsQuery.isFetching
+                }
+                onReorderPendingChange={setReorderPending}
               />
             </>
           )}

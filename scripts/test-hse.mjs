@@ -1418,3 +1418,78 @@ test('version publication shares strict native Draft eligibility and cloning enf
     false,
   );
 });
+
+test('adjacent ordering produces complete UUID sequences without changing source identity or fields', () => {
+  const thirdId = '33333333-3333-4333-8333-333333333333';
+  const entries = [
+    { id, sort_order: 1 },
+    { id: userId, sort_order: 3 },
+    { id: thirdId, sort_order: 7 },
+  ];
+  const original = structuredClone(entries);
+  assert.deepEqual(checklistModel.moveChecklistId(entries, thirdId, -1), [id, thirdId, userId]);
+  assert.deepEqual(checklistModel.moveChecklistId(entries, id, 1), [userId, id, thirdId]);
+  assert.deepEqual(checklistModel.moveChecklistId(entries, userId, -1), [userId, id, thirdId]);
+  assert.deepEqual(checklistModel.moveChecklistId(entries, userId, 1), [id, thirdId, userId]);
+  assert.equal(checklistModel.moveChecklistId(entries, id, -1), null);
+  assert.equal(checklistModel.moveChecklistId(entries, thirdId, 1), null);
+  assert.equal(checklistModel.moveChecklistId([entries[0]], id, 1), null);
+  assert.deepEqual(entries, original);
+});
+
+test('ordering rejects missing, malformed and repeated UUIDs and invalid directions', () => {
+  const entries = [{ id }, { id: userId }];
+  for (const attempt of [
+    () => checklistModel.moveChecklistId(entries, 'missing', 1),
+    () => checklistModel.moveChecklistId(entries, id, 0),
+    () => checklistModel.moveChecklistId([{ id }, { id }], id, 1),
+    () => checklistModel.moveChecklistId([{ id: 'bad-id' }, { id }], id, -1),
+  ])
+    assert.throws(attempt, (error) => error.code === 'INVALID_INPUT');
+  assert.throws(
+    () => checklistModel.moveChecklistId([{ id }], userId, 1),
+    (error) => error.code === 'NOT_FOUND',
+  );
+  assert.throws(
+    () => checklistModel.moveChecklistId([], id, 1),
+    (error) => error.code === 'NOT_FOUND',
+  );
+  const mixedCaseId = 'abcdefab-cdef-4abc-8abc-abcdefabcdef';
+  assert.throws(
+    () =>
+      checklistModel.moveChecklistId(
+        [{ id: mixedCaseId }, { id: mixedCaseId.toUpperCase() }],
+        mixedCaseId,
+        1,
+      ),
+    (error) => error.code === 'INVALID_INPUT',
+  );
+});
+
+test('order comparisons detect gaps and stale collection changes while ignoring unrelated text edits', () => {
+  const entries = [
+    { id, sort_order: 1, name_en: 'Before' },
+    { id: userId, sort_order: 2 },
+  ];
+  assert.equal(checklistModel.hasChecklistOrderGaps(entries), false);
+  assert.equal(checklistModel.hasChecklistOrderGaps([]), false);
+  assert.equal(checklistModel.hasChecklistOrderGaps([{ id, sort_order: 3 }]), true);
+  assert.equal(
+    checklistModel.hasChecklistOrderGaps([
+      { id, sort_order: 1 },
+      { id: userId, sort_order: 3 },
+    ]),
+    true,
+  );
+  assert.equal(checklistModel.sameChecklistOrder(entries, structuredClone(entries)), true);
+  assert.equal(
+    checklistModel.sameChecklistOrder(entries, [{ ...entries[0], name_en: 'After' }, entries[1]]),
+    true,
+  );
+  assert.equal(checklistModel.sameChecklistOrder(entries, [...entries].reverse()), false);
+  assert.equal(checklistModel.sameChecklistOrder(entries, entries.slice(1)), false);
+  assert.equal(
+    checklistModel.sameChecklistOrder(entries, [{ ...entries[0], sort_order: 2 }, entries[1]]),
+    false,
+  );
+});

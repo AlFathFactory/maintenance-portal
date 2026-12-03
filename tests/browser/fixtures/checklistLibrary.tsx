@@ -16,6 +16,8 @@ import { ChecklistContent } from '../../../src/features/hse/checklist/ChecklistC
 import type { ChecklistSectionWithItems } from '../../../src/domain/hse';
 import { ToastProvider } from '../../../src/shared/ui/ToastProvider';
 import type {
+  HSESectionReorderInput,
+  HSEItemReorderInput,
   HSEChecklistSectionCreateInput,
   HSEChecklistSectionUpdateInput,
   HSEChecklistItemCreateInput,
@@ -216,11 +218,60 @@ function baseDetailContent(versionId: string): HSEChecklistVersionDetails | null
       ],
     },
   ];
-  if (version.version_number === 3) sections.splice(1);
-  if (version.version_number === 3) sections[0].items.splice(1);
+  if (['ordering', 'orderingGaps', 'orderingLong'].includes(detailMode ?? '')) {
+    sections.push({
+      ...sections[1],
+      id: 'd3333333-3333-4333-8333-333333333333',
+      section_key: 'review',
+      name_en: 'Final review',
+      name_ar: sections[1].name_ar,
+      sort_order: 3,
+      items: [
+        {
+          ...sections[1].items[0],
+          id: 'e6666666-6666-4666-8666-666666666666',
+          check_text_en: 'Complete review',
+        },
+      ],
+    });
+    sections[0].items.push({
+      ...sections[0].items[0],
+      id: 'e4444444-4444-4444-8444-444444444444',
+      check_text_en: 'Inspect chain',
+      sort_order: 3,
+    });
+    sections[1].items.push({
+      ...sections[1].items[0],
+      id: 'e5555555-5555-4555-8555-555555555555',
+      check_text_en: 'Check serial',
+      sort_order: 2,
+    });
+  } else if (version.version_number === 3) sections.splice(1);
+  if (
+    version.version_number === 3 &&
+    !['ordering', 'orderingGaps', 'orderingLong'].includes(detailMode ?? '')
+  )
+    sections[0].items.splice(1);
   if (detailMode === 'empty') sections.splice(0);
   if (templateId === detailIds.createdTemplate) sections.splice(0);
   if (detailMode === 'emptySection') sections[1].items.splice(0);
+  if (['orderingGaps', 'orderingSingleton'].includes(detailMode ?? '')) {
+    sections.forEach((section, index) => {
+      section.sort_order = index * 3 + 3;
+      section.items.forEach((item, pointIndex) => {
+        item.sort_order = pointIndex * 3 + 3;
+      });
+    });
+  }
+  if (detailMode === 'orderingLong')
+    sections.forEach((section) => {
+      section.name_en = 'LongSectionName'.repeat(12);
+      section.name_ar = section.name_ar.repeat(15);
+      section.items.forEach((item) => {
+        item.check_text_en = 'LongCheckpointText'.repeat(15);
+        item.check_text_ar = (item.check_text_ar ?? section.name_ar).repeat(3);
+      });
+    });
   if (detailMode === 'draftEmptySection') sections[0].items.splice(0);
   if (detailMode === 'orderingGap') sections[0].sort_order = 3;
   if (detailMode === 'long' || detailMode === 'longNoDraft') {
@@ -488,7 +539,54 @@ function cloneVersion(input: HSEChecklistVersionCreateInput) {
   }
   return version.id;
 }
+let ignoreReorder = false;
+function exactOrder(ids: string[], expected: string[]) {
+  if (
+    ids.length !== expected.length ||
+    new Set(ids.map((id) => id.toLowerCase())).size !== expected.length ||
+    ids.some((id) => !expected.includes(id))
+  )
+    throw new HSEError('INVALID_INPUT');
+}
+function reorderSections(input: HSESectionReorderInput) {
+  const details = structuredClone(mutableDetails(input.version_id));
+  if (details.state !== 'draft' || details.legacy_chain_version !== null || !details.is_active)
+    throw new HSEError('IMMUTABLE_RECORD');
+  exactOrder(
+    input.ordered_section_ids,
+    details.sections.map((section) => section.id),
+  );
+  details.sections = input.ordered_section_ids.map((id, index) => ({
+    ...details.sections.find((section) => section.id === id)!,
+    sort_order: index + 1,
+  }));
+  editedContent.set(input.version_id, details);
+}
+function reorderItems(input: HSEItemReorderInput) {
+  const found = findSection(input.section_id);
+  const details = structuredClone(found.details);
+  if (details.state !== 'draft' || details.legacy_chain_version !== null || !details.is_active)
+    throw new HSEError('IMMUTABLE_RECORD');
+  const section = details.sections.find((section) => section.id === input.section_id)!;
+  exactOrder(
+    input.ordered_item_ids,
+    section.items.map((item) => item.id),
+  );
+  section.items = input.ordered_item_ids.map((id, index) => ({
+    ...section.items.find((item) => item.id === id)!,
+    sort_order: index + 1,
+  }));
+  editedContent.set(details.version_id, details);
+}
 export const hseChecklistRepository = {
+  async reorderChecklistSections(input: HSESectionReorderInput) {
+    await mutate('reorderSections', input);
+    if (!ignoreReorder) reorderSections(input);
+  },
+  async reorderChecklistItems(input: HSEItemReorderInput) {
+    await mutate('reorderItems', input);
+    if (!ignoreReorder) reorderItems(input);
+  },
   async publishChecklistVersion(versionId: string) {
     await mutate('publishVersion', versionId);
     return publishVersion(versionId);
@@ -637,6 +735,26 @@ export const hseChecklistRepository = {
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 window.checklistLibraryTest = {
   ids: detailIds,
+  setIgnoreReorder(value) {
+    ignoreReorder = value;
+  },
+  remoteSectionOrder(ids) {
+    reorderSections({ version_id: detailIds.draft, ordered_section_ids: ids });
+  },
+  addRemoteCheckpoint(sectionId) {
+    const details = structuredClone(mutableDetails(detailIds.draft));
+    const section = details.sections.find((section) => section.id === sectionId)!;
+    section.items.push({
+      ...section.items[0],
+      id: 'e9999999-9999-4999-8999-999999999999',
+      check_text_en: 'Concurrent checkpoint',
+      sort_order: section.items.length + 1,
+    });
+    editedContent.set(details.version_id, details);
+  },
+  currentContent() {
+    return detailContent(detailIds.draft);
+  },
   mutationCalls: [],
   legacyMutationCalls: [],
   setMutationFailure(code, message) {
@@ -724,6 +842,10 @@ declare global {
   interface Window {
     checklistLibraryTest: {
       ids: typeof detailIds;
+      setIgnoreReorder(value: boolean): void;
+      remoteSectionOrder(ids: string[]): void;
+      addRemoteCheckpoint(sectionId: string): void;
+      currentContent(): HSEChecklistVersionDetails | null;
       mutationCalls: { method: string; input: unknown }[];
       legacyMutationCalls: { method: string; input: unknown[] }[];
       setMutationFailure(code: HSEErrorCode | null, message?: string): void;

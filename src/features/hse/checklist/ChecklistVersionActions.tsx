@@ -30,6 +30,7 @@ export function ChecklistVersionActions({
   onPendingChange,
   onReconcile,
   fallbackFocusRef,
+  editorPending = false,
 }: {
   template: HSEChecklistTemplate;
   version: HSEChecklistVersion;
@@ -40,6 +41,7 @@ export function ChecklistVersionActions({
   onPendingChange(pending: boolean): void;
   onReconcile(): Promise<void>;
   fallbackFocusRef: RefObject<HTMLElement | null>;
+  editorPending?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { user, hseRole, loading } = useAuth();
@@ -52,7 +54,7 @@ export function ChecklistVersionActions({
   const submitting = useRef(false);
   const mounted = useRef(true);
   // Keep the selected source stable during the request, including browser Back/Forward.
-  const blocker = useBlocker(() => submitting.current);
+  const blocker = useBlocker(() => submitting.current || editorPending);
   useEffect(() => {
     if (blocker.state === 'blocked') blocker.reset();
   }, [blocker]);
@@ -78,7 +80,7 @@ export function ChecklistVersionActions({
     details.is_active &&
     draft &&
     draft.id !== version.id;
-  const pending = working || actions.publish.isPending || actions.create.isPending;
+  const pending = working || actions.publish.isPending || actions.create.isPending || editorPending;
   const eligible = ready && (dialog === 'publish' ? publishable : creatable);
   const name = checklistText(template.name_en, template.name_ar, i18n.language) || template.code;
 
