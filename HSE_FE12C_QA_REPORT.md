@@ -1,8 +1,11 @@
 # FE-12C — Authenticated Staging QA Report
 
-**Date:** 2026-12-07 (Africa/Cairo)  
-**Audited implementation:** `e4af092` (FE-12B), including `4931bb4` (FE-12A)  
-**QA branch:** `qa/hse-fe12c-staging-verification`  
+**Date:** 2026-12-07 (Africa/Cairo)
+
+**Audited implementation:** `e4af092` (FE-12B), including `4931bb4` (FE-12A)
+
+**QA branch:** `qa/hse-fe12c-staging-verification`
+
 **Structured evidence:** [fe12c-2026-12-07.json](tests/evidence/fe12c-2026-12-07.json)
 
 ## 1. Status
