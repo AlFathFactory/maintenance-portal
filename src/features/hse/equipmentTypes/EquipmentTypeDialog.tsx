@@ -22,6 +22,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { hseKeys } from '../queryKeys';
 import { ChecklistDialog } from '../checklist/ChecklistDialog';
 import { checklistText } from '../checklist/checklistModel';
+import { EquipmentTypeAssignments } from './EquipmentTypeAssignments';
 import { useHSEEquipmentType, useHSEEquipmentTypeActions } from '../checklist/checklistQueries';
 import {
   equipmentTypeFields,
@@ -54,9 +55,11 @@ export function EquipmentTypeDialog({
   const query = useHSEEquipmentType(target.mode === 'create' ? undefined : target.id);
   const initial = useRef<HSEEquipmentType | null>(null);
   const busy = useRef(false);
+  const [assignmentPending, setAssignmentPending] = useState(false);
   const changePending = useCallback(
     (value: boolean) => {
       busy.current = value;
+      setAssignmentPending(value);
       onPendingChange(value);
     },
     [onPendingChange],
@@ -148,8 +151,13 @@ export function EquipmentTypeDialog({
               </dd>
             </div>
           </dl>
+          <EquipmentTypeAssignments
+            key={record.id}
+            equipmentType={record}
+            onPendingChange={changePending}
+          />
           <div className="checklist-dialog-actions">
-            <button type="button" onClick={onClose}>
+            <button type="button" disabled={assignmentPending} onClick={onClose}>
               {t('common.close')}
             </button>
           </div>

@@ -551,6 +551,40 @@ export const en = {
     importedNotice: 'This version is a preserved historical snapshot and cannot be changed.',
     noDate: 'Not available',
   },
+  checklistAssignments: {
+    title: 'Assigned Checklists',
+    creationBlocked:
+      'Assigning new checklists is currently unavailable. Existing assignments can be managed below.',
+    readOnly: 'Checklist assignments are read-only for Supervisors.',
+    policy:
+      'Assignments apply to a checklist template and use its current Published version; no version is pinned.',
+    inactiveType: 'This equipment type is inactive. Default selection is unavailable.',
+    loading: 'Loading checklist assignments…',
+    loadingName: 'Loading checklist name…',
+    empty: 'No checklists assigned yet.',
+    unavailable: 'Checklist name unavailable',
+    active: 'Active Assignment',
+    inactive: 'Inactive Assignment',
+    default: 'Default Checklist',
+    templateActive: 'Template active',
+    templateInactive: 'Template inactive',
+    currentPublished: 'Current Published version: {{version}}',
+    setDefault: 'Set as Default',
+    deactivate: 'Deactivate Assignment',
+    confirmTitle: 'Deactivate Checklist Assignment',
+    confirmDeactivate: 'Confirm Deactivation',
+    deactivateWarning:
+      'This checklist will no longer be available through this assignment. Templates, equipment and historical inspection records are preserved.',
+    defaultWarning:
+      'This is the default assignment. Deactivating it leaves this equipment type without a default; no replacement is selected automatically.',
+    defaultUpdated: 'Default checklist updated.',
+    deactivated: 'Checklist assignment deactivated.',
+    changed:
+      'The assignment is no longer available for this action or has changed. Refresh and review its current state before retrying.',
+    failed: 'Unable to complete the checklist assignment action.',
+    refresh: 'Refresh and Retry',
+    pages: 'Checklist assignment pages',
+  },
   equipmentTypes: {
     title: 'Equipment Types',
     intro: 'Manage equipment categories used to configure HSE checklists.',

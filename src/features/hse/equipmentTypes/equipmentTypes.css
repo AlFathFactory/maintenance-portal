@@ -44,6 +44,38 @@
 .equipment-types-page [readonly] {
   background: #f4f7f7;
 }
+.equipment-type-assignments {
+  border-top: 1px solid #d9e5e4;
+  padding-top: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.equipment-assignment-list {
+  display: grid;
+  gap: 12px;
+  margin-block: 16px;
+}
+.equipment-assignment,
+.equipment-assignment-confirm {
+  padding: 12px;
+  border: 1px solid #d9e5e4;
+  border-radius: 8px;
+  min-width: 0;
+}
+.equipment-assignment h4,
+.equipment-assignment-confirm h4 {
+  margin: 0 0 8px;
+}
+.equipment-assignment-confirm {
+  border-color: #d9bbbb;
+}
+.equipment-type-assignments p {
+  line-height: 1.6;
+}
+.equipment-type-assignments button {
+  white-space: normal;
+  max-width: 100%;
+}
 @media (max-width: 600px) {
   .equipment-types-page .checklist-library-heading {
     align-items: start;
