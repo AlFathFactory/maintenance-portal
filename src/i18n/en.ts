@@ -551,10 +551,38 @@ export const en = {
     importedNotice: 'This version is a preserved historical snapshot and cannot be changed.',
     noDate: 'Not available',
   },
+  checklistAssignmentCreate: {
+    title: 'Assign Checklist',
+    hint: 'Choose an active checklist with a Published version. The assignment uses its current Published version. Existing assignments, including inactive ones, cannot be added again here.',
+    search: 'Search Available Checklists',
+    select: 'Select Checklist',
+    selected: 'Selected checklist: {{name}}',
+    loading: 'Loading available checklists…',
+    checking: 'Checking existing assignments…',
+    empty:
+      'No eligible checklists are available for this Equipment Type. A checklist may first need an active template and a Published version. Try another search or refresh.',
+    emptyPage: 'No Published checklists on this page. Try another page or search.',
+    setDefault: 'Set as Default Checklist',
+    confirm: 'Confirm Assignment',
+    created: 'Checklist assigned.',
+    alreadyAssigned: 'Already Assigned',
+    previousAssignment:
+      'Previously assigned — inactive. This form does not restore inactive assignments.',
+    duplicate:
+      'An assignment already exists for this checklist and equipment type. Review its current state.',
+    required: 'Select a checklist before confirming.',
+    ineligible:
+      'This equipment type or checklist is no longer eligible. Refresh and review the current data.',
+    failed: 'Unable to create the checklist assignment. Refresh before trying again.',
+    refresh: 'Refresh Candidates',
+    viewExisting: 'View Existing Assignment',
+    pages: 'Available checklist pages',
+    page: 'Library page {{page}}',
+    shownFirst:
+      'The newly assigned checklist is shown first, followed by the current assignments page.',
+  },
   checklistAssignments: {
     title: 'Assigned Checklists',
-    creationBlocked:
-      'Assigning new checklists is currently unavailable. Existing assignments can be managed below.',
     readOnly: 'Checklist assignments are read-only for Supervisors.',
     policy:
       'Assignments apply to a checklist template and use its current Published version; no version is pinned.',

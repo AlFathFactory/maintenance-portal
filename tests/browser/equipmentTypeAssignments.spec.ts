@@ -63,10 +63,9 @@ test('details show scoped active, inactive, default and template states without 
   await expect(assignment(page, 'Previous Inspection Template').getByRole('button')).toHaveCount(0);
   await expect(assignment(page).getByRole('button', { name: 'Set as Default' })).toHaveCount(0);
   await expect(panel(page)).toContainText('no version is pinned');
-  await expect(panel(page)).toContainText('Assigning new checklists is currently unavailable');
   await expect(
     panel(page).getByRole('button', { name: 'Assign Checklist', exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
   const calls = await page.evaluate(() => window.equipmentTypesTest.calls);
   expect(calls.find((call) => call.method === 'assignments')?.args).toEqual([
     {
@@ -413,6 +412,448 @@ for (const width of [375, 768, 1366]) {
       ).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(trigger).toBeFocused();
+    }
+  });
+}
+
+const candidateId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const creationDialog = (page: Page) =>
+  page.getByRole('dialog', { name: 'Assign Checklist', exact: true });
+const creationWrites = (page: Page) =>
+  page.evaluate(() => window.equipmentTypesTest.calls.filter((call) => call.method === 'assign'));
+async function openCreation(page: Page, mode = '') {
+  await open(page, mode);
+  await panel(page).getByRole('button', { name: 'Assign Checklist', exact: true }).click();
+  await expect(creationDialog(page)).toBeVisible();
+}
+async function chooseMonthly(page: Page) {
+  await creationDialog(page)
+    .getByRole('searchbox', { name: 'Search Available Checklists' })
+    .fill('monthly');
+  const radio = creationDialog(page).getByRole('radio', { name: /Monthly Safety Review/ });
+  await expect(radio).toBeEnabled();
+  await radio.check();
+  await expect(
+    creationDialog(page).getByRole('button', { name: 'Confirm Assignment', exact: true }),
+  ).toBeEnabled();
+}
+
+test('creation reuses one dialog, shows equipment context, restores focus and Cancel makes no writes', async ({
+  page,
+}) => {
+  await openCreation(page);
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(creationDialog(page)).toContainText('Lifting beam');
+  await expect(creationDialog(page)).toContainText('lifting_beam');
+  await expect(creationDialog(page).getByRole('searchbox')).toBeFocused();
+  await expect(
+    creationDialog(page).getByRole('button', { name: 'Confirm Assignment', exact: true }),
+  ).toBeDisabled();
+  await creationDialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(
+    panel(page).getByRole('button', { name: 'Assign Checklist', exact: true }),
+  ).toBeFocused();
+  expect(await creationWrites(page)).toEqual([]);
+});
+
+test('candidate search uses the entire paged library, supports Arabic and excludes Draft/inactive templates', async ({
+  page,
+}) => {
+  await openCreation(page);
+  const dialog = creationDialog(page);
+  await expect(dialog.getByRole('radio')).toHaveCount(12);
+  await expect(dialog.getByRole('radio', { name: /Monthly Safety Review/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(dialog).toContainText('Library page 2');
+  await expect(dialog.getByRole('radio', { name: /Monthly Safety Review/ })).toBeVisible();
+  await dialog.getByRole('searchbox').fill('مراجعة السلامة');
+  await expect(dialog.getByRole('radio')).toHaveCount(1);
+  await expect(dialog.getByRole('radio', { name: /Monthly Safety Review/ })).toBeEnabled();
+  await dialog.getByRole('searchbox').fill('draft_only');
+  await expect(dialog.getByRole('radio')).toHaveCount(0);
+  await expect(dialog).toContainText('No Published checklists on this page');
+  await dialog.getByRole('searchbox').fill('retired_checklist');
+  await expect(dialog).toContainText('No eligible checklists are available');
+  expect(
+    await page.evaluate(() =>
+      window.equipmentTypesTest.calls
+        .filter((call) => call.method === 'library')
+        .map((call) => call.args[0]),
+    ),
+  ).toContainEqual({ search: 'مراجعة السلامة', active: true, limit: 12, offset: 0 });
+});
+
+test('active and historical inactive pairs are disabled using exact scoped assignment reads', async ({
+  page,
+}) => {
+  await openCreation(page, 'inactiveAssignment');
+  const dialog = creationDialog(page);
+  await dialog.getByRole('searchbox').fill('Routine');
+  await expect(dialog.getByRole('radio')).toBeDisabled();
+  await expect(dialog).toContainText('Already Assigned');
+  await dialog.getByRole('searchbox').fill('Previous');
+  await expect(dialog.getByRole('radio')).toBeDisabled();
+  await expect(dialog).toContainText('Previously assigned — inactive');
+  expect(await creationWrites(page)).toEqual([]);
+  const scoped = await page.evaluate(() =>
+    window.equipmentTypesTest.calls.filter(
+      (call) =>
+        call.method === 'assignments' &&
+        (call.args[0] as { checklist_template_id?: string }).checklist_template_id,
+    ),
+  );
+  expect(scoped.length).toBeGreaterThan(0);
+});
+
+test('empty, loading and failed candidate discovery remain distinct and errors can refresh', async ({
+  page,
+}) => {
+  await openCreation(page, 'candidatesEmpty');
+  await expect(creationDialog(page)).toContainText('No eligible checklists are available');
+  await openCreation(page, 'candidatesLoading');
+  await expect(creationDialog(page).getByRole('status')).toHaveText(
+    'Loading available checklists…',
+  );
+  await page.evaluate(() => window.equipmentTypesTest.release('library'));
+  await expect(creationDialog(page).getByRole('radio')).toHaveCount(12);
+  await openCreation(page, 'candidatesError');
+  await expect(creationDialog(page).getByRole('alert')).toBeVisible();
+  await expect(creationDialog(page)).not.toContainText('No eligible checklists are available');
+  await page.evaluate(() => window.equipmentTypesTest.setFailure('library', null));
+  await creationDialog(page).getByRole('button', { name: 'Refresh Candidates' }).click();
+  await expect(creationDialog(page).getByRole('radio')).toHaveCount(12);
+});
+
+for (const setDefault of [false, true]) {
+  test(`creation sends Template UUID and atomic set_default=${setDefault}, then displays confirmed association`, async ({
+    page,
+  }) => {
+    await openCreation(page);
+    await chooseMonthly(page);
+    if (setDefault)
+      await creationDialog(page)
+        .getByRole('checkbox', { name: 'Set as Default Checklist' })
+        .check();
+    await creationDialog(page)
+      .getByRole('button', { name: 'Confirm Assignment', exact: true })
+      .click();
+    await expect(assignment(page, 'Monthly Safety Review')).toBeVisible();
+    await expect(page.locator('.toast')).toHaveText('Checklist assigned.');
+    expect(await creationWrites(page)).toEqual([
+      {
+        method: 'assign',
+        args: [
+          {
+            equipment_type_id: '11111111-1111-4111-8111-111111111111',
+            checklist_template_id: candidateId,
+            set_default: setDefault,
+          },
+        ],
+      },
+    ]);
+    const records = await page.evaluate(() => window.equipmentTypesTest.assignments());
+    expect(records).toHaveLength(4);
+    expect(records.filter((row) => row.is_default)).toHaveLength(1);
+    expect(records.find((row) => row.checklist_template_id === candidateId)).toMatchObject({
+      is_active: true,
+      is_default: setDefault,
+    });
+    await expect(
+      (setDefault ? assignment(page, 'Monthly Safety Review') : assignment(page)).getByText(
+        'Default Checklist',
+        { exact: true },
+      ),
+    ).toBeVisible();
+  });
+}
+
+test('a created assignment beyond page one remains visible and supports existing default and deactivation actions', async ({
+  page,
+}) => {
+  await openCreation(page, 'assignmentsPaged');
+  await chooseMonthly(page);
+  await creationDialog(page)
+    .getByRole('button', { name: 'Confirm Assignment', exact: true })
+    .click();
+  const created = assignment(page, 'Monthly Safety Review');
+  await expect(created).toBeVisible();
+  await expect(panel(page)).toContainText('The newly assigned checklist is shown first');
+  await created.getByRole('button', { name: 'Set as Default' }).click();
+  await expect(created.getByText('Default Checklist', { exact: true })).toBeVisible();
+  await deactivate(page, 'Monthly Safety Review');
+  await panel(page).getByRole('button', { name: 'Confirm Deactivation', exact: true }).click();
+  await expect(created.getByText('Inactive Assignment', { exact: true })).toBeVisible();
+});
+
+test('pending creation prevents duplicate submission, closing, competing operations and navigation', async ({
+  page,
+}) => {
+  await page.goto('/tests/browser/fixtures/equipmentTypes.html#/hse/checklist');
+  await page.getByRole('link', { name: 'Equipment Types', exact: true }).click();
+  await page
+    .getByRole('article')
+    .filter({ hasText: 'lifting_beam' })
+    .getByRole('button', { name: 'View Details', exact: true })
+    .click();
+  await panel(page).getByRole('button', { name: 'Assign Checklist', exact: true }).click();
+  await chooseMonthly(page);
+  await page.evaluate(() => window.equipmentTypesTest.hold('assign'));
+  await creationDialog(page)
+    .getByRole('button', { name: 'Confirm Assignment', exact: true })
+    .click();
+  await expect(
+    creationDialog(page).getByRole('button', { name: 'Confirm Assignment', exact: true }),
+  ).toBeDisabled();
+  await expect(creationDialog(page).getByRole('searchbox')).toBeDisabled();
+  await expect(creationDialog(page).getByRole('checkbox')).toBeDisabled();
+  await creationDialog(page)
+    .locator('form')
+    .evaluate((form: HTMLFormElement) => form.requestSubmit());
+  await page.keyboard.press('Escape');
+  await creationDialog(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await page.locator('.modal-backdrop').click({ position: { x: 2, y: 2 } });
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/hse\/equipment-types$/);
+  await expect(creationDialog(page)).toBeVisible();
+  expect(await creationWrites(page)).toHaveLength(1);
+  await page.evaluate(() => window.equipmentTypesTest.release('assign'));
+  await expect(assignment(page, 'Monthly Safety Review')).toBeVisible();
+});
+
+test('invalid selection is rejected before calling the assignment mutation', async ({ page }) => {
+  await openCreation(page);
+  await creationDialog(page)
+    .locator('form')
+    .evaluate((form: HTMLFormElement) => form.requestSubmit());
+  await expect(creationDialog(page).getByRole('alert')).toHaveText(
+    'Select a checklist before confirming.',
+  );
+  expect(await creationWrites(page)).toEqual([]);
+});
+
+test('a selection that loses its Published version during detail loading explains why confirmation is disabled', async ({
+  page,
+}) => {
+  await openCreation(page);
+  const dialog = creationDialog(page);
+  await dialog.getByRole('searchbox').fill('monthly_safety');
+  await expect(dialog.getByRole('radio')).toBeEnabled();
+  await page.evaluate((id) => window.equipmentTypesTest.remoteTemplate(id, {}, false), candidateId);
+  await dialog.getByRole('radio').check();
+  await expect(dialog.getByRole('alert')).toContainText('no longer eligible');
+  await expect(
+    dialog.getByRole('button', { name: 'Confirm Assignment', exact: true }),
+  ).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Refresh Candidates' })).toBeEnabled();
+  expect(await creationWrites(page)).toEqual([]);
+});
+
+test('a concurrent creation during submission follows the verified upsert contract and keeps one pair', async ({
+  page,
+}) => {
+  await openCreation(page);
+  await chooseMonthly(page);
+  await page.evaluate(() => window.equipmentTypesTest.hold('assign'));
+  await creationDialog(page)
+    .getByRole('button', { name: 'Confirm Assignment', exact: true })
+    .click();
+  await expect.poll(async () => (await creationWrites(page)).length).toBe(1);
+  const otherId = await page.evaluate((id) => {
+    const f = window.equipmentTypesTest;
+    const other = f.remoteAssign({ equipment_type_id: f.ids[0], checklist_template_id: id });
+    f.release('assign');
+    return other;
+  }, candidateId);
+  await expect(assignment(page, 'Monthly Safety Review')).toBeVisible();
+  const pairs = await page.evaluate(
+    (id) =>
+      window.equipmentTypesTest.assignments().filter((row) => row.checklist_template_id === id),
+    candidateId,
+  );
+  expect(pairs).toHaveLength(1);
+  expect(pairs[0].id).toBe(otherId);
+  expect(await creationWrites(page)).toHaveLength(1);
+});
+
+for (const change of [
+  'templateInactive',
+  'unpublished',
+  'typeInactive',
+  'typeMissing',
+  'alreadyAssigned',
+  'historicalInactive',
+] as const) {
+  test(`creation preflight rejects stale eligibility: ${change}`, async ({ page }) => {
+    await openCreation(page);
+    await chooseMonthly(page);
+    await page.evaluate(
+      ({ change, id }) => {
+        const f = window.equipmentTypesTest;
+        if (change === 'templateInactive') f.remoteTemplate(id, { is_active: false });
+        if (change === 'unpublished') f.remoteTemplate(id, {}, false);
+        if (change === 'typeInactive') f.remoteUpdate(f.ids[0], { is_active: false });
+        if (change === 'typeMissing') f.remove(f.ids[0]);
+        if (change === 'alreadyAssigned' || change === 'historicalInactive') {
+          const assignmentId = f.remoteAssign({
+            equipment_type_id: f.ids[0],
+            checklist_template_id: id,
+          });
+          if (change === 'historicalInactive')
+            f.remoteAssignment(assignmentId, { is_active: false });
+        }
+      },
+      { change, id: candidateId },
+    );
+    await creationDialog(page)
+      .getByRole('button', { name: 'Confirm Assignment', exact: true })
+      .click();
+    await expect(page.getByRole('alert').first()).toBeVisible();
+    expect(await creationWrites(page)).toEqual([]);
+    await expect(page.locator('.toast')).toHaveCount(0);
+  });
+}
+
+for (const code of [
+  'NETWORK_ERROR',
+  'FORBIDDEN',
+  'UNAUTHORIZED',
+  'DUPLICATE_RECORD',
+  'INVALID_STATE',
+  'SUPABASE_UNAVAILABLE',
+] as const) {
+  test(`creation ${code} preserves selection and default intent without false success`, async ({
+    page,
+  }) => {
+    await openCreation(page);
+    await chooseMonthly(page);
+    await creationDialog(page).getByRole('checkbox').check();
+    await page.evaluate((code) => window.equipmentTypesTest.setFailure('assign', code), code);
+    await creationDialog(page)
+      .getByRole('button', { name: 'Confirm Assignment', exact: true })
+      .click();
+    await expect(creationDialog(page).getByRole('alert').first()).toBeVisible();
+    await expect(
+      creationDialog(page).getByRole('radio', { name: /Monthly Safety Review/ }),
+    ).toBeChecked();
+    await expect(creationDialog(page).getByRole('checkbox')).toBeChecked();
+    await expect(
+      creationDialog(page).getByRole('button', { name: 'Confirm Assignment', exact: true }),
+    ).toBeDisabled();
+    await expect(creationDialog(page)).not.toContainText('sensitive database diagnostic');
+    await expect(page.locator('.toast')).toHaveCount(0);
+    expect(await creationWrites(page)).toHaveLength(1);
+    if (code === 'NETWORK_ERROR') {
+      await page.evaluate(() => window.equipmentTypesTest.setFailure('assign', null));
+      await creationDialog(page).getByRole('button', { name: 'Refresh Candidates' }).click();
+      await creationDialog(page)
+        .getByRole('button', { name: 'Confirm Assignment', exact: true })
+        .click();
+      await expect(assignment(page, 'Monthly Safety Review')).toBeVisible();
+    }
+  });
+}
+
+for (const mode of ['assignmentNoop', 'assignmentCommitted']) {
+  test(`creation ${mode} reconciles uncertain results without automatic resubmission`, async ({
+    page,
+  }) => {
+    await openCreation(page, mode);
+    await chooseMonthly(page);
+    await creationDialog(page)
+      .getByRole('button', { name: 'Confirm Assignment', exact: true })
+      .click();
+    await expect(creationDialog(page).getByRole('alert').first()).toBeVisible();
+    await expect(page.locator('.toast')).toHaveCount(0);
+    expect(await creationWrites(page)).toHaveLength(1);
+    await creationDialog(page).getByRole('button', { name: 'Refresh Candidates' }).click();
+    expect(await creationWrites(page)).toHaveLength(1);
+    if (mode === 'assignmentCommitted') {
+      await expect(
+        creationDialog(page).getByRole('button', { name: 'Confirm Assignment', exact: true }),
+      ).toBeDisabled();
+      await creationDialog(page).getByRole('button', { name: 'View Existing Assignment' }).click();
+      await expect(assignment(page, 'Monthly Safety Review')).toBeVisible();
+    }
+  });
+}
+
+test('Supervisor cannot open creation and role revocation during preflight prevents writes', async ({
+  page,
+}) => {
+  await open(page, '', 'supervisor');
+  await expect(
+    panel(page).getByRole('button', { name: 'Assign Checklist', exact: true }),
+  ).toHaveCount(0);
+  await openCreation(page);
+  await chooseMonthly(page);
+  await page.evaluate(() => window.equipmentTypesTest.hold('versions'));
+  await creationDialog(page)
+    .getByRole('button', { name: 'Confirm Assignment', exact: true })
+    .click();
+  await expect(
+    creationDialog(page).getByRole('button', { name: 'Confirm Assignment', exact: true }),
+  ).toBeDisabled();
+  await page.evaluate(() => {
+    window.equipmentTypesTest.setAuth('hse_supervisor');
+    window.equipmentTypesTest.release('versions');
+  });
+  await expect(creationDialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  expect(await creationWrites(page)).toEqual([]);
+});
+
+for (const width of [375, 768, 1366]) {
+  test(`creation fits ${width}px in English/Arabic with keyboard selection and focus trapping`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 950 });
+    await open(page, 'candidateLong');
+    await page.keyboard.press('Escape');
+    for (const language of ['EN', 'AR']) {
+      const arabic = language === 'AR';
+      await page.getByRole('button', { name: language, exact: true }).click();
+      await page
+        .getByRole('article')
+        .filter({ hasText: 'lifting_beam' })
+        .getByRole('button', { name: arabic ? 'عرض التفاصيل' : 'View Details', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: arabic ? 'ربط قائمة فحص' : 'Assign Checklist', exact: true })
+        .click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('searchbox')).toBeFocused();
+      await dialog.getByRole('searchbox').fill('monthly_safety');
+      const radio = dialog.getByRole('radio');
+      await expect(radio).toBeEnabled();
+      await radio.focus();
+      await page.keyboard.press('Space');
+      await expect(radio).toBeChecked();
+      const confirm = dialog.getByRole('button', {
+        name: arabic ? 'تأكيد الربط' : 'Confirm Assignment',
+        exact: true,
+      });
+      await expect(confirm).toBeEnabled();
+      expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await page.screenshot({
+        path: testInfo.outputPath(`assign-create-${width}-${language}.png`),
+        animations: 'disabled',
+      });
+      await confirm.focus();
+      await page.keyboard.press('Tab');
+      await expect(
+        dialog.getByRole('button', { name: arabic ? 'إغلاق' : 'Close', exact: true }),
+      ).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(
+        page.getByRole('button', {
+          name: arabic ? 'ربط قائمة فحص' : 'Assign Checklist',
+          exact: true,
+        }),
+      ).toBeFocused();
+      await page.keyboard.press('Escape');
     }
   });
 }

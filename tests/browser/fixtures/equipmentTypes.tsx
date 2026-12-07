@@ -18,6 +18,10 @@ import type {
   HSEEligibleChecklist,
   HSEDefaultChecklistInput,
   HSEDeactivateAssignmentInput,
+  HSEChecklistLibraryFilter,
+  HSEChecklistLibraryItem,
+  HSEChecklistAssignmentInput,
+  HSEChecklistVersion,
 } from '../../../src/domain/hseChecklist';
 import { HSEError, type HSEErrorCode } from '../../../src/services/hse/errors';
 import '../../../src/i18n';
@@ -120,7 +124,10 @@ type Method =
   | 'eligible'
   | 'template'
   | 'default'
-  | 'deactivate';
+  | 'deactivate'
+  | 'library'
+  | 'versions'
+  | 'assign';
 const calls: { method: Method; args: unknown[] }[] = [];
 const failures = new Map<Method, HSEErrorCode>();
 const holds = new Map<Method, { promise: Promise<void>; release(): void }>();
@@ -193,6 +200,103 @@ if (options.get('mode') === 'assignmentsPaged') {
     });
   }
 }
+const publishedVersions = new Map(templates.map((template) => [template.id, 3]));
+const candidateId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const draftId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const inactiveId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+templates.push(
+  {
+    ...templates[0],
+    id: candidateId,
+    code: 'monthly_safety',
+    name_en: 'Monthly Safety Review',
+    name_ar: 'مراجعة السلامة الشهرية',
+  },
+  {
+    ...templates[0],
+    id: draftId,
+    code: 'draft_only',
+    name_en: 'Draft Only Checklist',
+    name_ar: 'قائمة مسودة فقط',
+  },
+  {
+    ...templates[0],
+    id: inactiveId,
+    code: 'retired_checklist',
+    name_en: 'Retired Published Checklist',
+    name_ar: 'قائمة منشورة غير نشطة',
+    is_active: false,
+  },
+);
+publishedVersions.set(candidateId, 2);
+publishedVersions.set(inactiveId, 1);
+for (let index = 1; index <= 14; index++) {
+  const id = `88888888-8888-4888-8888-${String(index).padStart(12, '0')}`;
+  templates.push({
+    ...templates[0],
+    id,
+    code: `available_${index}`,
+    name_en: `Available Checklist ${String(index).padStart(2, '0')}`,
+    name_ar: `قائمة متاحة ${index}`,
+  });
+  publishedVersions.set(id, 1);
+}
+if (options.get('mode') === 'candidatesEmpty') templates.length = 0;
+if (options.get('mode') === 'candidatesDraftOnly')
+  templates.splice(
+    0,
+    templates.length,
+    templates.find((row) => row.id === draftId)!,
+  );
+if (options.get('mode') === 'inactiveAssignment') templates[2].is_active = true;
+if (options.get('mode') === 'candidatesLoading') hold('library');
+if (options.get('mode') === 'candidatesError') failures.set('library', 'NETWORK_ERROR');
+if (options.get('mode') === 'candidateLong') {
+  const row = templates.find((row) => row.id === candidateId)!;
+  row.name_en = 'LongChecklistName'.repeat(30);
+  row.name_ar = 'اسملقائمةفحصطويل'.repeat(30);
+}
+function assign(input: HSEChecklistAssignmentInput) {
+  assertEngineer();
+  const template = templates.find((row) => row.id === input.checklist_template_id);
+  if (
+    !rows.find((row) => row.id === input.equipment_type_id)?.is_active ||
+    !template?.is_active ||
+    !publishedVersions.has(template.id)
+  )
+    throw new HSEError('INVALID_STATE');
+  let record = assignments.find(
+    (row) =>
+      row.equipment_type_id === input.equipment_type_id &&
+      row.checklist_template_id === input.checklist_template_id,
+  );
+  if (!record) {
+    record = {
+      id: crypto.randomUUID(),
+      equipment_type_id: input.equipment_type_id,
+      checklist_template_id: input.checklist_template_id,
+      is_active: true,
+      is_default: false,
+      created_by: 'member',
+      created_at: timestamp,
+      updated_at: `${timestamp}-${++revision}`,
+    };
+    assignments.push(record);
+  } else record.is_active = true;
+  if (input.set_default)
+    assignments
+      .filter((row) => row.equipment_type_id === input.equipment_type_id)
+      .forEach((row) => {
+        row.is_default = row.id === record.id;
+        row.updated_at = `${timestamp}-${++revision}`;
+      });
+  assignmentCounts.set(
+    input.equipment_type_id,
+    assignments.filter((row) => row.equipment_type_id === input.equipment_type_id && row.is_active)
+      .length,
+  );
+  return record.id;
+}
 function assertEngineer() {
   if (!auth.user || auth.hseRole !== 'hse_engineer') throw new HSEError('FORBIDDEN');
 }
@@ -202,7 +306,10 @@ function choices(typeId: string): HSEEligibleChecklist[] {
     .filter((row) => row.equipment_type_id === typeId && row.is_active)
     .flatMap((row) => {
       const template = templates.find(
-        (template) => template.id === row.checklist_template_id && template.is_active,
+        (template) =>
+          template.id === row.checklist_template_id &&
+          template.is_active &&
+          publishedVersions.has(template.id),
       );
       return template
         ? [
@@ -214,7 +321,7 @@ function choices(typeId: string): HSEEligibleChecklist[] {
               checklist_name_en: template.name_en,
               checklist_name_ar: template.name_ar,
               checklist_version_id: `77777777-7777-4777-8777-${template.id === templateIds[0] ? '000000000001' : '000000000002'}`,
-              version_number: 3,
+              version_number: publishedVersions.get(template.id)!,
               is_default: row.is_default,
             },
           ]
@@ -224,12 +331,69 @@ function choices(typeId: string): HSEEligibleChecklist[] {
 
 // Server-side mocks allocate identity, enforce uniqueness and emulate the verified retirement trigger.
 export const hseChecklistRepository = {
+  async listChecklistTemplates(
+    filter: HSEChecklistLibraryFilter = {},
+  ): Promise<HSEChecklistLibraryItem[]> {
+    await respond('library', [filter]);
+    const matches = templates
+      .filter(
+        (row) =>
+          (filter.active == null || row.is_active === filter.active) &&
+          (!filter.search ||
+            [row.code, row.name_en, row.name_ar].some((value) =>
+              value.toLowerCase().includes(filter.search!.trim().toLowerCase()),
+            )),
+      )
+      .sort((a, b) => a.name_en.localeCompare(b.name_en) || a.id.localeCompare(b.id));
+    return structuredClone(
+      matches.slice(filter.offset ?? 0, (filter.offset ?? 0) + (filter.limit ?? 25)).map((row) => ({
+        ...row,
+        template_id: row.id,
+        latest_version: publishedVersions.get(row.id) ?? 1,
+        published_version: publishedVersions.get(row.id) ?? null,
+        draft_version: publishedVersions.has(row.id) ? null : 1,
+        section_count: 1,
+        point_count: 1,
+        total_count: matches.length,
+      })),
+    );
+  },
+  async listChecklistVersions(id: string): Promise<HSEChecklistVersion[]> {
+    await respond('versions', [id]);
+    if (!templates.some((row) => row.id === id)) return [];
+    return [
+      {
+        id: '77777777-7777-4777-8777-000000000003',
+        template_id: id,
+        version_number: publishedVersions.get(id) ?? 1,
+        state: publishedVersions.has(id) ? 'published' : 'draft',
+        created_by: null,
+        created_at: timestamp,
+        published_by: null,
+        published_at: null,
+        legacy_chain_version: null,
+      },
+    ];
+  },
+  async assignChecklistToEquipmentType(input: HSEChecklistAssignmentInput) {
+    await respond('assign', [input]);
+    if (options.get('mode') === 'assignmentNoop') return '99999999-9999-4999-8999-999999999999';
+    const id = assign(input);
+    if (options.get('mode') === 'assignmentCommitted') throw new HSEError('NETWORK_ERROR');
+    return id;
+  },
   async listChecklistAssignments(filter: HSEChecklistAssignmentFilter) {
     await respond('assignments', [filter]);
     const start = filter.offset ?? 0;
     return structuredClone(
       assignments
-        .filter((row) => row.equipment_type_id === filter.equipment_type_id)
+        .filter(
+          (row) =>
+            row.equipment_type_id === filter.equipment_type_id &&
+            (!filter.checklist_template_id ||
+              row.checklist_template_id === filter.checklist_template_id) &&
+            (filter.active == null || row.is_active === filter.active),
+        )
         .slice(start, start + (filter.limit ?? 50)),
     );
   },
@@ -341,6 +505,14 @@ window.equipmentTypesTest = {
   assignments() {
     return structuredClone(assignments);
   },
+  remoteAssign(input) {
+    return assign(input);
+  },
+  remoteTemplate(id, input, published) {
+    const row = templates.find((row) => row.id === id);
+    if (row) Object.assign(row, input);
+    if (published === false) publishedVersions.delete(id);
+  },
   remoteAssignment(id, input) {
     const row = assignments.find((row) => row.id === id);
     if (row) Object.assign(row, input, { updated_at: `${timestamp}-${++revision}` });
@@ -374,6 +546,8 @@ declare global {
       rows(): HSEEquipmentType[];
       assignmentCount(id: string): number;
       assignments(): HSEChecklistAssignment[];
+      remoteAssign(input: HSEChecklistAssignmentInput): string;
+      remoteTemplate(id: string, input: Partial<HSEChecklistTemplate>, published?: boolean): void;
       remoteAssignment(
         id: string,
         input: Partial<Pick<HSEChecklistAssignment, 'is_active' | 'is_default'>>,

@@ -41,9 +41,15 @@ function assignmentError(cause: unknown, t: TFunction): string {
 export function EquipmentTypeAssignments({
   equipmentType,
   onPendingChange,
+  onAssign,
+  restoreAssignFocus = false,
+  createdTemplateId,
 }: {
   equipmentType: HSEEquipmentType;
   onPendingChange(pending: boolean): void;
+  onAssign(): void;
+  restoreAssignFocus?: boolean;
+  createdTemplateId?: string;
 }) {
   const { t, i18n } = useTranslation();
   const { user, hseRole, loading } = useAuth();
@@ -59,6 +65,8 @@ export function EquipmentTypeAssignments({
   const busy = useRef(false);
   const mounted = useRef(true);
   const heading = useRef<HTMLHeadingElement>(null);
+  const assignButton = useRef<HTMLButtonElement>(null);
+  const focusRestored = useRef(false);
   const confirmationHeading = useRef<HTMLHeadingElement>(null);
   const list = useHSEChecklistAssignments({
     equipment_type_id: equipmentType.id,
@@ -67,6 +75,17 @@ export function EquipmentTypeAssignments({
     offset: page * pageSize,
   });
   const eligible = useHSEEligibleChecklists(equipmentType.id);
+  const created = useHSEChecklistAssignments(
+    { equipment_type_id: equipmentType.id, checklist_template_id: createdTemplateId, limit: 1 },
+    Boolean(createdTemplateId),
+  );
+  const createdRow = !created.isError
+    ? created.data?.find(
+        (row) =>
+          row.checklist_template_id === createdTemplateId &&
+          row.equipment_type_id === equipmentType.id,
+      )
+    : undefined;
   const type = useHSEEquipmentType(equipmentType.id);
   const actions = useHSEChecklistAssignmentActions();
   const denied = [list.error, eligible.error, type.error, error].some(
@@ -79,6 +98,15 @@ export function EquipmentTypeAssignments({
   const rows = ready ? list.data.filter((row) => row.equipment_type_id === equipmentType.id) : [];
   const locked =
     pending || needsRefresh || list.isFetching || eligible.isFetching || type.isFetching;
+  const displayRows =
+    createdRow && !rows.some((row) => row.id === createdRow.id) ? [createdRow, ...rows] : rows;
+
+  useEffect(() => {
+    if (restoreAssignFocus && !focusRestored.current && !locked && assignButton.current) {
+      assignButton.current.focus();
+      focusRestored.current = true;
+    }
+  }, [restoreAssignFocus, locked]);
 
   useEffect(() => {
     mounted.current = true;
@@ -100,14 +128,25 @@ export function EquipmentTypeAssignments({
     onPendingChange(value);
   }
   async function refresh() {
-    const [assignments, choices, equipment] = await Promise.all([
+    const [assignments, choices, equipment, recent] = await Promise.all([
       list.refetch({ throwOnError: true }),
       eligible.refetch({ throwOnError: true }),
       type.refetch({ throwOnError: true }),
+      createdTemplateId ? created.refetch({ throwOnError: true }) : undefined,
     ]);
     if (!assignments.data || !choices.data || equipment.data?.id !== equipmentType.id)
       throw new HSEError('NOT_FOUND');
-    return { assignments: assignments.data, choices: choices.data, equipment: equipment.data };
+    const additional =
+      recent?.data?.filter(
+        (row) =>
+          row.equipment_type_id === equipmentType.id &&
+          !assignments.data.some((entry) => entry.id === row.id),
+      ) ?? [];
+    return {
+      assignments: [...assignments.data, ...additional],
+      choices: choices.data,
+      equipment: equipment.data,
+    };
   }
   async function retry() {
     if (busy.current) return;
@@ -213,7 +252,15 @@ export function EquipmentTypeAssignments({
         {t('checklistAssignments.title')}
       </h3>
       {canManage ? (
-        <p className="checklist-library-hint">{t('checklistAssignments.creationBlocked')}</p>
+        <button
+          type="button"
+          ref={assignButton}
+          className="checklist-primary"
+          disabled={locked || confirmation !== null || !equipmentType.is_active || !ready}
+          onClick={onAssign}
+        >
+          {t('checklistAssignmentCreate.title')}
+        </button>
       ) : (
         <p className="checklist-library-hint">{t('checklistAssignments.readOnly')}</p>
       )}
@@ -241,9 +288,18 @@ export function EquipmentTypeAssignments({
               retry={pending ? undefined : () => void retry()}
             />
           )}
-          {!rows.length && <p>{t('checklistAssignments.empty')}</p>}
+          {!displayRows.length && <p>{t('checklistAssignments.empty')}</p>}
+          {createdTemplateId && created.isError && (
+            <ErrorMessage
+              error={assignmentError(created.error, t)}
+              retry={() => void created.refetch()}
+            />
+          )}
+          {createdRow && !rows.some((row) => row.id === createdRow.id) && (
+            <p>{t('checklistAssignmentCreate.shownFirst')}</p>
+          )}
           <div className="equipment-assignment-list">
-            {rows.map((row) => (
+            {displayRows.map((row) => (
               <AssignmentRow
                 key={row.id}
                 assignment={row}

@@ -76,6 +76,47 @@
   white-space: normal;
   max-width: 100%;
 }
+.assignment-create-form {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assignment-candidates {
+  border: 0;
+  padding: 0;
+  margin-block: 12px;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+.assignment-candidates legend {
+  margin-bottom: 10px;
+}
+.assignment-candidate {
+  border: 1px solid #d9e5e4;
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
+}
+.assignment-create-form .assignment-candidate label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  align-items: start;
+}
+.assignment-candidate small {
+  grid-column: 2;
+}
+.assignment-create-form input[type='radio'],
+.assignment-create-form input[type='checkbox'] {
+  width: auto;
+  margin: 3px 0;
+}
+.assignment-create-form .assignment-default {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  margin-block: 16px;
+}
 @media (max-width: 600px) {
   .equipment-types-page .checklist-library-heading {
     align-items: start;

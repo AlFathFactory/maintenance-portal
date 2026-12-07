@@ -23,6 +23,7 @@ import { hseKeys } from '../queryKeys';
 import { ChecklistDialog } from '../checklist/ChecklistDialog';
 import { checklistText } from '../checklist/checklistModel';
 import { EquipmentTypeAssignments } from './EquipmentTypeAssignments';
+import { AssignChecklistDialog } from './AssignChecklistDialog';
 import { useHSEEquipmentType, useHSEEquipmentTypeActions } from '../checklist/checklistQueries';
 import {
   equipmentTypeFields,
@@ -56,6 +57,9 @@ export function EquipmentTypeDialog({
   const initial = useRef<HSEEquipmentType | null>(null);
   const busy = useRef(false);
   const [assignmentPending, setAssignmentPending] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const [restoreAssignFocus, setRestoreAssignFocus] = useState(false);
+  const [createdTemplateId, setCreatedTemplateId] = useState<string>();
   const changePending = useCallback(
     (value: boolean) => {
       busy.current = value;
@@ -65,6 +69,9 @@ export function EquipmentTypeDialog({
     [onPendingChange],
   );
   const canManage = Boolean(user && !loading && hseRole === 'hse_engineer');
+  useEffect(() => {
+    if (!canManage) setAssigning(false);
+  }, [canManage]);
   const denied =
     query.isError &&
     query.error instanceof HSEError &&
@@ -89,16 +96,21 @@ export function EquipmentTypeDialog({
   return (
     <ChecklistDialog
       title={t(
-        target.mode === 'create'
-          ? 'equipmentTypes.add'
-          : target.mode === 'edit'
-            ? 'equipmentTypes.edit'
-            : target.mode === 'deactivate'
-              ? 'equipmentTypes.deactivateTitle'
-              : 'equipmentTypes.details',
+        assigning && target.mode === 'view'
+          ? 'checklistAssignmentCreate.title'
+          : target.mode === 'create'
+            ? 'equipmentTypes.add'
+            : target.mode === 'edit'
+              ? 'equipmentTypes.edit'
+              : target.mode === 'deactivate'
+                ? 'equipmentTypes.deactivateTitle'
+                : 'equipmentTypes.details',
       )}
       onClose={() => {
-        if (!busy.current) onClose();
+        if (!busy.current) {
+          if (assigning) setAssigning(false);
+          else onClose();
+        }
       }}
       fallbackFocusRef={fallbackFocusRef}
     >
@@ -112,6 +124,18 @@ export function EquipmentTypeDialog({
         />
       ) : !isUUID(target.id) ? (
         <ErrorMessage error={t('equipmentTypes.missing')} />
+      ) : assigning && record && target.mode === 'view' && canManage ? (
+        <AssignChecklistDialog
+          equipmentType={record}
+          onClose={() => {
+            if (!busy.current) setAssigning(false);
+          }}
+          onPendingChange={changePending}
+          onCreated={(templateId) => {
+            setCreatedTemplateId(templateId);
+            setAssigning(false);
+          }}
+        />
       ) : denied ? (
         <ErrorMessage
           error={equipmentTypeError(query.error, t)}
@@ -155,6 +179,12 @@ export function EquipmentTypeDialog({
             key={record.id}
             equipmentType={record}
             onPendingChange={changePending}
+            onAssign={() => {
+              setRestoreAssignFocus(true);
+              setAssigning(true);
+            }}
+            restoreAssignFocus={restoreAssignFocus}
+            createdTemplateId={createdTemplateId}
           />
           <div className="checklist-dialog-actions">
             <button type="button" disabled={assignmentPending} onClick={onClose}>
