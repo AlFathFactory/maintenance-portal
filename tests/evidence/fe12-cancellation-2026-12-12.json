@@ -1,0 +1,369 @@
+{
+  "task": "FE-12C/FE-12D cancellation cleanup",
+  "date": "2026-12-12",
+  "timezone": "Africa/Cairo",
+  "status": "COMPLETED",
+  "owner_decision": {
+    "fe12c": "CANCELLED",
+    "fe12d": "CANCELLED",
+    "fe12a": "ACCEPTED_FUNCTIONALLY_COMPLETE",
+    "fe12b": "ACCEPTED_FUNCTIONALLY_COMPLETE",
+    "additional_authenticated_staging_qa_required": false
+  },
+  "base_commit": "4f41bbbdea000f3f7a61390b90d28ae1b0eb33f9",
+  "removed_local_files": [
+    {
+      "file": ".env.staging.example",
+      "previously_tracked": false,
+      "sha256_before_removal": "54a0cd44833bccc74baba4ce4655f45fdeccd8f2d4f8bc5ba5504cf1f66b20a5",
+      "reason": "Public staging URL, private-config placeholder and FE12D opt-in template; unused by normal app."
+    },
+    {
+      "file": "playwright.staging.config.ts",
+      "previously_tracked": false,
+      "sha256_before_removal": "6cdd4a40fac17940e501568a96b7d77248841f1d7b1a83c5e95003356193f8d3",
+      "reason": "Separate live staging browser suite, port 5175 and staging server; ordinary config is separate."
+    },
+    {
+      "file": "tsconfig.staging.json",
+      "previously_tracked": false,
+      "sha256_before_removal": "8efe8ae08f329b9df117b41a4cf52dafb2034138bcb50bd9048cfe0d6778654e",
+      "reason": "TypeScript checks exclusively for the cancelled staging suite."
+    },
+    {
+      "file": "scripts/run-hse-staging.mjs",
+      "previously_tracked": false,
+      "sha256_before_removal": "4e89960513e4ba5bfc6b4fae90de16d367a7bd690facd3ec2bc9013fbe85db59",
+      "reason": "Opt-in launcher and cleanup CLI exclusively for FE-12D."
+    },
+    {
+      "file": "scripts/start-hse-staging.mjs",
+      "previously_tracked": false,
+      "sha256_before_removal": "882d85b98b11ecaec53ac4ed9e05f6ac16a28fe4f896385f20b89cef16011421",
+      "reason": "Staging-only Vite server with an explicit staging URL override."
+    },
+    {
+      "file": "scripts/test-hse-staging-safety.mjs",
+      "previously_tracked": false,
+      "sha256_before_removal": "01f3ca93e682fd1e58132160e804af9553099a4af644b0945ff482e55118340b",
+      "reason": "Unit tests solely for the removed staging runner guards."
+    },
+    {
+      "file": "supabase/staging/verify-schema.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "bf74591bfc259ae72cb354e138517e9a5c6732f177795c99933911b9384c009b",
+      "reason": "Read-only metadata comparison query created for FE-12D; not a production migration."
+    },
+    {
+      "file": "tests/staging/approved-target.json",
+      "previously_tracked": false,
+      "sha256_before_removal": "883b35c8a0113c4d9cf85c48fc8e80fe994b29f140556411c5ecdc5619d9ca37",
+      "reason": "Approval and migration IDs for the cancelled remote staging project."
+    },
+    {
+      "file": "tests/staging/fe12d.spec.ts",
+      "previously_tracked": false,
+      "sha256_before_removal": "8bba8cd4de4ed08f36f897116de045a73fcf64489a4d78313f52d840b8c53fb3",
+      "reason": "Real-user staging scenario and synthetic-fixture orchestration; outside ordinary browser suite."
+    },
+    {
+      "file": "tests/staging/safety.mjs",
+      "previously_tracked": false,
+      "sha256_before_removal": "3e8a0a9a79a67990ea4870cb6af784e62f3bb1606ecd88f82832754a628a18c8",
+      "reason": "Target, credential, manifest and network guards used only by removed staging scripts."
+    },
+    {
+      "file": "supabase/staging/migrations/20261115120457_create_private_hse_isolation_namespace.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "be340cedeff5a4a44a80c9755fbe058443faa85a08660aad091357349d268df5",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse."
+    },
+    {
+      "file": "supabase/staging/migrations/20261115121334_add_hse_members_role_based_auth.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "a8e5b03b79a57f2d861a45d613d1a6982904cffaed4d5af23540dede73ed9624",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_members."
+    },
+    {
+      "file": "supabase/staging/migrations/20261115130933_add_hse_chain_inventory.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "3be976bb9de1f5bea91b3fc86ed894ac2bd6c33bdd7e0bd4dc29c12841e20d4c",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_chains; hse_chains_tag_no_unique_ci on public.hse_chains; hse.touch_chain_updated_at; hse_chains_set_updated_at."
+    },
+    {
+      "file": "supabase/staging/migrations/20261115131551_support_hse_chain_scrapping_and_tag_reuse.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "df1bf2763effc05be6c299fb86d936bf4c9012e60726a438b4701aa32dbca767",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse_chains_active_tag_unique_ci; hse_chains_one_direct_replacement; hse_chains_status_tag_idx on public.hse_chains; hse.validate_chain_lifecycle; hse_chains_validate_lifecycle."
+    },
+    {
+      "file": "supabase/staging/migrations/20261116065046_add_versioned_hse_chain_inspection_checklist_v1.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "8144fd675a3947ecf345be3d08319581dcd438b9b84c77f3cedda1d23701b5b1",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_chain_checklist_sections; public.hse_chain_checklist_items; hse_chain_checklist_items_template_idx on public.hse_chain_checklist_items."
+    },
+    {
+      "file": "supabase/staging/migrations/20261116065125_index_hse_chain_checklist_composite_reference.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "9435b5ae39dc291667ddeb11fdfbc8c574f5732ad3d79c2f6af8681bd2724936",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse_chain_checklist_items_section_version_idx on public.hse_chain_checklist_items."
+    },
+    {
+      "file": "supabase/staging/migrations/20261116065358_enable_hse_checklist_draft_crud_with_versioning.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "4ba8d80427b58f7c2882be9171be42403c454b9622a37cece15c712c66f6bf38",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_chain_checklist_versions; hse_chain_checklist_only_one_draft on public.hse_chain_checklist_versions; hse_chain_checklist_only_one_published on public.hse_chain_checklist_versions; hse.assert_chain_checklist_draft; hse_checklist_sections_draft_guard before insert or update or delete on public.hse_chain_checklist_sections."
+    },
+    {
+      "file": "supabase/staging/migrations/20261116070054_add_hse_chain_inspection_records_results_and_submission.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "626469256d5505fb2e68361e4ce003f85ab046502aee549f530712b71632ddae",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_chain_inspections; hse_chain_inspections_chain_date_idx on public.hse_chain_inspections; hse_chain_inspections_inspector_status_idx on public.hse_chain_inspections; hse_chain_inspections_version_idx on public.hse_chain_inspections; public.hse_chain_inspection_results."
+    },
+    {
+      "file": "supabase/staging/migrations/20261116070710_add_hse_inspection_authenticated_signatures_and_engineer_approval.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "17320fd298ff193145f11be746ae821d91fa951c382dd527440e1b3d646db27f",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse_chain_inspections_approved_by_idx on public.hse_chain_inspections; public.hse_inspection_signatures; hse_inspection_signatures_user_idx on public.hse_inspection_signatures; hse.guard_inspection_signature; hse_inspection_signatures_guard before insert or update or delete."
+    },
+    {
+      "file": "supabase/staging/migrations/20261116070838_harden_hse_inspection_signature_immutability.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "37c23432f9438dd4e2d1e82abfaf7434082251573eaec5c964309f0c7af53edb",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse.assert_inspector_signature_completeness; hse_inspection_signatures_completeness_guard before insert; hse.freeze_signed_inspection_draft; hse_chain_inspections_signed_draft_guard before update; hse.prevent_signed_inspection_child_edits."
+    },
+    {
+      "file": "supabase/staging/migrations/20261116082316_require_explicit_hse_inspector_attestation_before_submit.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "bbf623a1f0418df1dc16fa1c9c13bd4095fd8b69daab658dc9e52de2b5326deb",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_submit_chain_inspection."
+    },
+    {
+      "file": "supabase/staging/migrations/20261116082340_require_explicit_hse_engineer_attestation_before_approval.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "d091581c895077912e9dcb1e45f8d2cd2feae523c08a9d108767988287f6cc7e",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_approve_chain_inspection."
+    },
+    {
+      "file": "supabase/staging/migrations/20261116083056_harden_hse_chain_tag_lineage_and_creation_integrity.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "1182ee31cd6ccedd43aa9304ac0ed8c9f9126f0a17064c004e00209b7500e20e",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse.validate_chain_lifecycle."
+    },
+    {
+      "file": "supabase/staging/migrations/20261116083218_consolidate_hse_inspection_update_rls_policy.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "1f3d635222052ee57112e361055f469d9456f1a2371c9f5e3d676b21f6a88da9",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: existing HSE constraints/policies."
+    },
+    {
+      "file": "supabase/staging/migrations/20261125074016_hse_inspection_actor_emails.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "e91b2d52349c55991b931dd5da2db565df539dbfe914c77ee0edcaef3ac67e86",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_inspection_actor_emails."
+    },
+    {
+      "file": "supabase/staging/migrations/20261130113417_create_generic_hse_checklist_template_registry.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "4b9130285541a2cd10f60253d0f884650e5801afe0dfd6107874c0c3a84aa511",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_checklist_templates; hse_checklist_templates_code_unique_ci; hse_checklist_templates_active_idx; hse.touch_generic_checklist_template; hse_generic_checklist_template_touch."
+    },
+    {
+      "file": "supabase/staging/migrations/20261130113431_create_generic_hse_checklist_template_versions.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "eb7c688938bcdfe53a2290ea552676c9d539fe47f9e9191126606cb5784a54eb",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_checklist_template_versions; hse_generic_checklist_one_draft; hse_generic_checklist_one_published; hse_generic_checklist_versions_created_idx; public.hse_create_checklist_template."
+    },
+    {
+      "file": "supabase/staging/migrations/20261130114851_add_generic_hse_checklist_sections_and_draft_guard.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "0bd00d896f89a86e47e96b31fcdad1349ba0053498284df17eed8158e3537449",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_checklist_sections; hse_generic_sections_version_idx ON public.hse_checklist_sections; hse.guard_generic_checklist_draft_content; hse_generic_sections_draft_guard."
+    },
+    {
+      "file": "supabase/staging/migrations/20261130114900_add_generic_hse_checklist_items_and_draft_rls.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "308bb3ab407e54a9dba36d93f262f7801f1dafaeb0dde7a0c092981073a2a0c7",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_checklist_items; hse_generic_items_version_idx ON public.hse_checklist_items; hse_generic_items_section_idx ON public.hse_checklist_items; hse_generic_items_draft_guard."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201104037_hse_be07_transactional_checklist_publishing.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "eca410ebb6d2139093f3d3b7ce16cade080a3bb72dc2e47ca909fbf59224b352",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse.guard_generic_checklist_version_update; hse_generic_version_transition_guard; public.hse_publish_checklist_version."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201104049_hse_be08_clone_checklist_version.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "d02745811eb7b9ac438fef15d60267b8c01c0fb3ea5a504b2a1b3991cd347afd",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_create_checklist_version."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201104104_hse_be09_duplicate_independent_checklist.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "74c7205449e8724017f4ec1675c98fcaa950fa3eeb9382cd41d7e69f950428ae",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_duplicate_checklist."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201104123_hse_be10_atomic_checklist_reordering.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "3590c30d7ce16dced043cfb11b9e65ca34bd72e6fb939f26c4dee09c43c35713",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_reorder_checklist_sections; public.hse_reorder_checklist_items."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201104220_fix_generic_checklist_guard_section_reorder.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "626afa8b6dad25c1546b0449742f168a5cd3527b2885252f7b839b3491911937",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse.guard_generic_checklist_draft_content."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201104242_fix_be09_duplicate_checklist_column_ambiguity.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "5e79c852dc86f4d6ef88d0fa3d02240aac31f3461492af5e27e6f3d7bf5fb4b7",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_duplicate_checklist."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201105233_hse_be11_safe_checklist_template_lifecycle.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "8616cffd44c4aa9452cff75d63c0b8425a315783105d1c11faf65fe34e617f3f",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse.touch_generic_checklist_template; hse.prevent_generic_checklist_version_delete; hse_generic_version_prevent_delete."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201105244_hse_be12_equipment_type_registry.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "4e7ec0c41519d82fd4cefd17f9ab6f1bd029788110c5dd2f227bd0aededd6638",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_equipment_types; hse_equipment_types_code_ci_key ON public.hse_equipment_types; hse_equipment_types_active_idx ON public.hse_equipment_types; hse.guard_generic_equipment_type; hse_equipment_type_guard."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201105305_hse_be13_checklist_equipment_type_assignments.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "ad10fdb7c918f710a34e3cfdb7e9e439b927cf22d8b7829240abe395b6b9efc3",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_equipment_type_checklists; hse_equipment_type_single_active_default_idx; hse_equipment_type_checklists_template_idx; hse.guard_equipment_type_checklist_assignment; hse_equipment_type_checklist_guard."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201105328_hse_be13_assignment_management_rpc.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "08868256118daf5aeb49a91335feae23c038e974b675236eab071f9543c67d58",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_assign_checklist_to_equipment_type; public.hse_set_default_checklist_assignment; public.hse_deactivate_checklist_assignment."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201105348_hse_be13_allow_safe_retired_assignment_deactivation.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "978bd25a4471e251117e542567eacf9aa6ad088716c16f1f01bdc51f641b72f3",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse.guard_equipment_type_checklist_assignment."
+    },
+    {
+      "file": "supabase/staging/migrations/20261201105526_hse_fix_draft_guard_row_lock_privilege.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "2db9959f7a59134cc4cdc667bf4264f513efcf55f93a1cb62dceae3af29beeee",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse.guard_generic_checklist_draft_content."
+    },
+    {
+      "file": "supabase/staging/migrations/20261202103021_hse_be14_import_legacy_chain_checklist_snapshots.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "1c99b207cc8ab93e765659613793aa16d1a9458dab76bfe27f1b7e1a7b589214",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse.guard_generic_checklist_draft_content; hse.guard_generic_checklist_version_update."
+    },
+    {
+      "file": "supabase/staging/migrations/20261202103039_hse_be15_resolve_eligible_published_checklists.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "b3115e1f7114a2d9422f47bbbea1b9a9c273d34e6c7490b8937cdea26ebd1ce9",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_get_eligible_checklists; public.hse_validate_checklist_selection."
+    },
+    {
+      "file": "supabase/staging/migrations/20261202103058_hse_be16_secure_checklist_version_creation_permissions.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "118cb5825bc273220d291294e798a749a7da6c1409e5850b13544b36c12bf84a",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: public.hse_create_checklist_template."
+    },
+    {
+      "file": "supabase/staging/migrations/20261202103110_hse_be17_retirement_assignment_integrity.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "293fb9f484927b12d434cfdeebdea8047153f0be267e31943795c30145d736a3",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse.deactivate_assignments_on_hse_retirement; hse_template_retirement_disables_assignments; hse_equipment_type_retirement_disables_assignments; hse_generic_versions_legacy_idx."
+    },
+    {
+      "file": "supabase/staging/migrations/20261202103840_hse_be18_checklist_library_read_apis_and_indexes.sql",
+      "previously_tracked": false,
+      "sha256_before_removal": "a2330ca1451f3189e5643b9fa333728e501fd3b42049fe8c2107484b24595790",
+      "reason": "Recovered SQL copy used only to assemble the FE-12D staging baseline; never part of the canonical supabase/migrations deployment path. Objects reviewed: hse_checklist_templates_name_search_idx; hse_checklist_templates_name_ar_idx; hse_generic_checklist_item_order_read_idx; hse_generic_checklist_section_order_read_idx; hse_generic_assignment_type_active_idx."
+    }
+  ],
+  "other_removed_local_files": [
+    {
+      "file": "test-results/fe12d/blocked.json",
+      "reason": "Generated disabled-runner result; no authenticated scenarios executed."
+    },
+    {
+      "file": "C:/Users/DUBAI/.codex/secrets/maintenance-portal-fe12d.json",
+      "reason": "Generated credentials for the cancelled staging workflow; verified staging-only before deletion; values not exported."
+    }
+  ],
+  "cloud_actions_after_cancellation": [],
+  "production_database_actions_after_cancellation": [],
+  "canonical_migrations_preserved": [
+    "supabase/migrations/20261125000000_hse_inspection_actor_emails.sql",
+    "supabase/schema.sql",
+    "supabase/seed.sql"
+  ],
+  "preserved_source_test_file_count": 169,
+  "validation": [
+    {
+      "command": "npm.cmd run typecheck",
+      "status": "PASS"
+    },
+    {
+      "command": "npm.cmd run build",
+      "status": "PASS",
+      "note": "Existing third-party directive and plugin timing warnings remain."
+    },
+    {
+      "command": "npm.cmd run test:hse",
+      "status": "PASS",
+      "passed": 83,
+      "failed": 0
+    },
+    {
+      "command": "npm.cmd run test:auth",
+      "status": "PASS",
+      "passed": 7,
+      "failed": 0
+    },
+    {
+      "command": "npm.cmd run test:browser",
+      "status": "PASS",
+      "passed": 258,
+      "failed": 0,
+      "note": "Existing regression suite; no authenticated staging QA."
+    },
+    {
+      "command": "npm.cmd run format:check",
+      "status": "FAIL_PRE_EXISTING",
+      "files_with_issues": 40,
+      "identical_to_baseline": true
+    },
+    {
+      "command": "Prettier check of the four changed documentation/evidence files",
+      "status": "PASS"
+    }
+  ],
+  "preservation": {
+    "protected_files_match_committed_git_contents": 169,
+    "canonical_sql_unchanged": true,
+    "original_qa_evidence_unchanged_except_cancellation_metadata": true,
+    "application_runtime_code_unchanged": true,
+    "package_json_and_gitignore_restored": true
+  },
+  "configuration": {
+    "development_project_ref": "dkdzhndvnzgrsvwgdihp",
+    "production_project_ref": "dkdzhndvnzgrsvwgdihp",
+    "built_project_refs": ["dkdzhndvnzgrsvwgdihp"],
+    "private_staging_configuration_removed": true
+  },
+  "readiness": {
+    "fe13": "GO_TO_START_SEPARATE_REVIEW",
+    "fe13_implemented": false,
+    "authenticated_qa_cancelled_not_passed": true,
+    "production_cutover_authorized": false
+  }
+}

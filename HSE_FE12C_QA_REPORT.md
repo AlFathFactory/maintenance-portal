@@ -1,5 +1,7 @@
 # FE-12C — Authenticated Staging QA Report
 
+> **CANCELLED by the project owner on 2026-12-12 (Africa/Cairo).** FE-12C and FE-12D are closed. FE-12A/B are accepted as functionally complete based on existing automated tests; additional staging accounts and authenticated staging QA are no longer required by the current roadmap. The original **BLOCKED** findings below are retained as historical evidence, not an active prerequisite for FE-13. See [cancellation and cleanup](HSE_FE12_CANCELLATION_REPORT.md).
+
 **Date:** 2026-12-07 (Africa/Cairo)
 
 **Audited implementation:** `e4af092` (FE-12B), including `4931bb4` (FE-12A)

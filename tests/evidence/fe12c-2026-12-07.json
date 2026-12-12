@@ -1,5 +1,13 @@
 {
   "task": "FE-12C",
+  "lifecycle": {
+    "status": "CANCELLED",
+    "cancelled_on": "2026-12-12",
+    "decision": "Project owner cancelled FE-12C and FE-12D; FE-12A/B accepted as functionally complete based on existing automated tests.",
+    "additional_authenticated_staging_qa_required": false,
+    "original_results": "Historical BLOCKED results below are preserved; they are not passing authenticated QA results or an active FE-13 prerequisite.",
+    "cleanup_report": "HSE_FE12_CANCELLATION_REPORT.md"
+  },
   "date": "2026-12-07",
   "timezone": "Africa/Cairo",
   "release_gate": "BLOCKED",
