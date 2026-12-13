@@ -20,6 +20,8 @@ import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import { useToast } from '../../../shared/ui/ToastProvider';
 import { useAuth } from '../../auth/AuthProvider';
 import { hseKeys } from '../queryKeys';
+import { HSEBreadcrumb } from '../HSEBreadcrumb';
+import { getHSEPage } from '../navigation';
 import { ChecklistDialog } from '../checklist/ChecklistDialog';
 import { checklistText } from '../checklist/checklistModel';
 import { EquipmentTypeAssignments } from './EquipmentTypeAssignments';
@@ -51,7 +53,7 @@ export function EquipmentTypeDialog({
   onPendingChange(pending: boolean): void;
   fallbackFocusRef: RefObject<HTMLElement | null>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, hseRole, loading } = useAuth();
   const query = useHSEEquipmentType(target.mode === 'create' ? undefined : target.id);
   const initial = useRef<HSEEquipmentType | null>(null);
@@ -124,6 +126,11 @@ export function EquipmentTypeDialog({
         />
       ) : !isUUID(target.id) ? (
         <ErrorMessage error={t('equipmentTypes.missing')} />
+      ) : denied ? (
+        <ErrorMessage
+          error={equipmentTypeError(query.error, t)}
+          retry={() => void query.refetch()}
+        />
       ) : assigning && record && target.mode === 'view' && canManage ? (
         <AssignChecklistDialog
           equipmentType={record}
@@ -135,11 +142,6 @@ export function EquipmentTypeDialog({
             setCreatedTemplateId(templateId);
             setAssigning(false);
           }}
-        />
-      ) : denied ? (
-        <ErrorMessage
-          error={equipmentTypeError(query.error, t)}
-          retry={() => void query.refetch()}
         />
       ) : target.mode !== 'view' && initial.current ? (
         <EquipmentTypeEditor
@@ -161,6 +163,12 @@ export function EquipmentTypeDialog({
         <ErrorMessage error={t('equipmentTypes.missing')} />
       ) : (
         <>
+          <HSEBreadcrumb
+            page={getHSEPage('/hse/equipment-types')}
+            current={checklistText(record.name_en, record.name_ar, i18n.language) || record.code}
+            onBack={onClose}
+            disabled={assignmentPending}
+          />
           <dl className="equipment-type-details">
             {equipmentTypeFields.map((field) => (
               <div key={field}>

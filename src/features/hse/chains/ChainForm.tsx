@@ -8,12 +8,14 @@ import { formatDate } from '../../../shared/date';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import { useHSEChain, useHSEChainActions, useHSEChainLineage, useHSEChains } from '../queries';
 import { HSEIcon } from '../HSEIcon';
+import { useHSERecordLabel } from '../HSEBreadcrumb';
 import { chainError, chainPath, pageSize } from './chainPresentation';
 import { ChainFields, chainFieldInput, emptyChainFields, toChainFields } from './ChainFields';
 import './chains.css';
 
 export function NewChainPage() {
   const { t } = useTranslation();
+  useHSERecordLabel(t('chainUI.add'));
   const [params, setParams] = useSearchParams();
   const [replacementMode, setReplacementMode] = useState(params.has('replaces'));
   const [predecessorSearch, setPredecessorSearch] = useState('');

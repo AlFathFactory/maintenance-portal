@@ -66,6 +66,14 @@
 .equipment-assignment-confirm h4 {
   margin: 0 0 8px;
 }
+.equipment-assignment-link {
+  display: inline-block;
+  max-width: 100%;
+  padding-block: 5px;
+  color: #07685e;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .equipment-assignment-confirm {
   border-color: #d9bbbb;
 }

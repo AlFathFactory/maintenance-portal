@@ -5,6 +5,7 @@ import type { InspectionListFilter, InspectionStatus } from '../../../domain/hse
 import { formatDate } from '../../../shared/date';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import { isUUID } from '../../../services/hse/validation';
+import { isHSEAccessError } from '../../../services/hse/errors';
 import { useHSEInspectionCount, useHSEInspections } from '../queries';
 import {
   inspectionError,
@@ -49,6 +50,9 @@ export function InspectionsPage() {
   const drafts = useHSEInspectionCount({ status: 'draft' });
   const pending = useHSEInspectionCount({ status: 'pending_approval' });
   const approved = useHSEInspectionCount({ status: 'approved' });
+  const denied = [list, count, total, drafts, pending, approved].some((query) =>
+    isHSEAccessError(query.error),
+  );
   const pages = Math.max(1, Math.ceil((count.data ?? 0) / inspectionPageSize));
   useEffect(() => {
     if (count.data !== undefined && page > pages) setPage(pages);
@@ -64,19 +68,21 @@ export function InspectionsPage() {
           <h1 id="hse-page-title">{t('inspectionUI.title')}</h1>
           <p>{t('inspectionUI.intro')}</p>
         </div>
-        <Link className="inspection-button inspection-primary" to={inspectionNewPath()}>
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          {t('inspectionUI.new')}
-        </Link>
+        {!denied && (
+          <Link className="inspection-button inspection-primary" to={inspectionNewPath()}>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            {t('inspectionUI.new')}
+          </Link>
+        )}
       </div>
       <div className="inspection-stats">
         {[
@@ -214,7 +220,7 @@ export function InspectionsPage() {
             retry={() => void count.refetch()}
           />
         )}
-        {validInspector && list.data && count.data !== undefined && (
+        {!denied && validInspector && list.data && count.data !== undefined && (
           <>
             <p className="inspection-count">{t('inspectionUI.records', { count: count.data })}</p>
             {list.data.length === 0 ? (

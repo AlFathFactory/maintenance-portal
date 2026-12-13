@@ -14,6 +14,7 @@ export interface HSEPageDefinition {
   to: string;
   labelKey: string;
   descriptionKey: string;
+  detailKey?: string;
   engineerOnly?: boolean;
 }
 
@@ -26,10 +27,18 @@ export const hsePages: readonly HSEPageDefinition[] = [
     descriptionKey: 'hse.dashboardDescription',
   },
   {
+    id: 'reports',
+    path: 'reports',
+    to: '/hse/reports',
+    labelKey: 'hse.reports',
+    descriptionKey: 'hse.reportsDescription',
+  },
+  {
     id: 'chains',
     path: 'chains',
     to: '/hse/chains',
     labelKey: 'hse.chains',
+    detailKey: 'chainUI.details',
     descriptionKey: 'hse.chainsDescription',
   },
   {
@@ -44,6 +53,7 @@ export const hsePages: readonly HSEPageDefinition[] = [
     path: 'inspections',
     to: '/hse/inspections',
     labelKey: 'hse.inspections',
+    detailKey: 'inspectionUI.details',
     descriptionKey: 'hse.inspectionsDescription',
   },
   {
@@ -51,6 +61,7 @@ export const hsePages: readonly HSEPageDefinition[] = [
     path: 'approvals',
     to: '/hse/approvals',
     labelKey: 'hse.approvals',
+    detailKey: 'approvalUI.review',
     descriptionKey: 'hse.approvalsDescription',
     engineerOnly: true,
   },
@@ -59,14 +70,8 @@ export const hsePages: readonly HSEPageDefinition[] = [
     path: 'checklist',
     to: '/hse/checklist',
     labelKey: 'hse.checklist',
+    detailKey: 'checklistDetails.title',
     descriptionKey: 'hse.checklistDescription',
-  },
-  {
-    id: 'reports',
-    path: 'reports',
-    to: '/hse/reports',
-    labelKey: 'hse.reports',
-    descriptionKey: 'hse.reportsDescription',
   },
   {
     id: 'equipmentTypes',
@@ -78,7 +83,7 @@ export const hsePages: readonly HSEPageDefinition[] = [
 ];
 
 export function getHSEPage(pathname: string): HSEPageDefinition | undefined {
-  const path = pathname.replace(/\/+$/, '') || '/';
+  const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   if (path === '/hse') return hsePages[0];
   return hsePages.slice(1).find((page) => path === page.to || path.startsWith(`${page.to}/`));
 }

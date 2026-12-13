@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createHashRouter, RouterProvider } from 'react-router-dom';
 import { EquipmentTypesPage } from '../../../src/features/hse/equipmentTypes/EquipmentTypesPage';
+import { ChecklistDetailsPage } from '../../../src/features/hse/checklist/ChecklistDetailsPage';
 import { HSEShell } from '../../../src/app/HSEShell';
 import { RequireHSE } from '../../../src/features/auth/RequireHSE';
 import { ToastProvider } from '../../../src/shared/ui/ToastProvider';
@@ -22,6 +23,7 @@ import type {
   HSEChecklistLibraryItem,
   HSEChecklistAssignmentInput,
   HSEChecklistVersion,
+  HSEChecklistVersionDetails,
 } from '../../../src/domain/hseChecklist';
 import { HSEError, type HSEErrorCode } from '../../../src/services/hse/errors';
 import '../../../src/i18n';
@@ -300,6 +302,9 @@ function assign(input: HSEChecklistAssignmentInput) {
 function assertEngineer() {
   if (!auth.user || auth.hseRole !== 'hse_engineer') throw new HSEError('FORBIDDEN');
 }
+function versionId(index: number) {
+  return `77777777-7777-4777-8777-${String(index + 1).padStart(12, '0')}`;
+}
 function choices(typeId: string): HSEEligibleChecklist[] {
   if (!rows.find((row) => row.id === typeId)?.is_active) return [];
   return assignments
@@ -320,7 +325,7 @@ function choices(typeId: string): HSEEligibleChecklist[] {
               checklist_code: template.code,
               checklist_name_en: template.name_en,
               checklist_name_ar: template.name_ar,
-              checklist_version_id: `77777777-7777-4777-8777-${template.id === templateIds[0] ? '000000000001' : '000000000002'}`,
+              checklist_version_id: versionId(templates.indexOf(template)),
               version_number: publishedVersions.get(template.id)!,
               is_default: row.is_default,
             },
@@ -358,12 +363,28 @@ export const hseChecklistRepository = {
       })),
     );
   },
+  async getChecklistVersionDetails(id: string): Promise<HSEChecklistVersionDetails | null> {
+    const row = templates.find((_, index) => versionId(index) === id);
+    if (!row) return null;
+    return {
+      template_id: row.id,
+      template_code: row.code,
+      name_en: row.name_en,
+      name_ar: row.name_ar,
+      version_id: id,
+      version_number: publishedVersions.get(row.id) ?? 1,
+      state: publishedVersions.has(row.id) ? 'published' : 'draft',
+      legacy_chain_version: null,
+      is_active: row.is_active,
+      sections: [],
+    };
+  },
   async listChecklistVersions(id: string): Promise<HSEChecklistVersion[]> {
     await respond('versions', [id]);
     if (!templates.some((row) => row.id === id)) return [];
     return [
       {
-        id: '77777777-7777-4777-8777-000000000003',
+        id: versionId(templates.findIndex((row) => row.id === id)),
         template_id: id,
         version_number: publishedVersions.get(id) ?? 1,
         state: publishedVersions.has(id) ? 'published' : 'draft',
@@ -569,6 +590,7 @@ if (location.pathname.endsWith('/equipmentTypes.html')) {
           element: <HSEShell />,
           children: [
             { path: 'equipment-types', element: <EquipmentTypesPage /> },
+            { path: 'checklist/:templateId', element: <ChecklistDetailsPage /> },
             { path: 'checklist', element: <p>Checklist library fixture</p> },
           ],
         },

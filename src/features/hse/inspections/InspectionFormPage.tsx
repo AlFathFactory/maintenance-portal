@@ -4,9 +4,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { InspectionDetails, InspectionSignature } from '../../../domain/hse';
 import { formatDate } from '../../../shared/date';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
+import { isHSEAccessError } from '../../../services/hse/errors';
 import { Field } from '../../../shared/ui/Field';
 import { useToast } from '../../../shared/ui/ToastProvider';
 import { useAuth } from '../../auth/AuthProvider';
+import { useInspectionLabel } from '../HSEBreadcrumb';
 import { ChecklistDialog } from '../checklist/ChecklistDialog';
 import { useHSEInspection, useHSEInspectionActions } from '../queries';
 import { InspectionChecklist } from './InspectionChecklist';
@@ -23,6 +25,7 @@ import {
 } from './inspectionModel';
 import {
   inspectorAttestation,
+  inspectionErrorKey,
   inspectionError,
   inspectionPath,
   inspectionStatus,
@@ -34,17 +37,23 @@ export function InspectionFormPage() {
   const { id = '' } = useParams();
   const { t } = useTranslation();
   const query = useHSEInspection(id);
+  useInspectionLabel(query.isError ? undefined : query.data?.inspection, t('inspectionUI.edit'));
   return (
     <section className="hse-page inspection-page" aria-labelledby="hse-page-title">
       <Link to="/hse/inspections" className="inspection-back">
-        ← {t('inspectionUI.back')}
+        <span className="hse-back-arrow" aria-hidden="true">
+          ←
+        </span>{' '}
+        {t('inspectionUI.back')}
       </Link>
       {query.isPending && <p role="status">{t('inspectionUI.loading')}</p>}
       {query.isError && (
         <ErrorMessage error={inspectionError(query.error, t)} retry={() => void query.refetch()} />
       )}
       {query.data === null && <ErrorMessage error={t('inspectionUI.notFound')} />}
-      {query.data && <InspectionEditor key={query.data.inspection.id} details={query.data} />}
+      {query.data && !isHSEAccessError(query.error) && (
+        <InspectionEditor key={query.data.inspection.id} details={query.data} />
+      )}
     </section>
   );
 }
@@ -106,7 +115,7 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
       }
       toast.show(t('inspectionUI.savedToast'));
     } catch (cause) {
-      setError(t('inspectionUI.saveFailed'));
+      setError('inspectionUI.saveFailed');
       toast.show(inspectionError(cause, t));
     } finally {
       setSaving(false);
@@ -122,7 +131,7 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
       setDialog(null);
       setConfirmed(false);
     } catch (cause) {
-      setError(inspectionError(cause, t));
+      setError(inspectionErrorKey(cause));
     }
   }
   async function submit() {
@@ -134,7 +143,7 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
       toast.show(t('inspectionUI.submitted'));
       navigate(inspectionPath(record.id));
     } catch (cause) {
-      setError(t('inspectionUI.submitFailed'));
+      setError('inspectionUI.submitFailed');
       toast.show(inspectionError(cause, t));
       setDialog(null);
       setConfirmed(false);
@@ -202,7 +211,7 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
           setComments((current) => ({ ...current, [sectionId]: value }))
         }
       />
-      {error && <ErrorMessage error={error} />}
+      {error && <ErrorMessage error={t(error)} />}
       <div className="inspection-form-actions">
         <Link className="inspection-button" to={inspectionPath(record.id)}>
           {t('inspectionUI.details')}

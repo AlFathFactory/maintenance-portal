@@ -44,6 +44,51 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+for (const role of ['engineer', 'supervisor']) {
+  test(`${role} follows an assignment by template UUID and returns to Equipment Types`, async ({
+    page,
+  }) => {
+    await page.goto(`/?role=${role}#/hse/equipment-types`);
+    const equipment = page.getByRole('article').filter({ hasText: 'lifting_beam' });
+    await equipment.getByRole('button', { name: 'View Details' }).click();
+    const dialog = page.getByRole('dialog');
+    const breadcrumb = dialog.getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(breadcrumb.locator('[aria-current]')).toHaveText('Lifting beam');
+    await expect(page.locator('.hse-nav [aria-current]')).toHaveText('Equipment Types');
+    await breadcrumb.getByRole('button', { name: 'Equipment Types' }).click();
+    await expect(dialog).toHaveCount(0);
+    await equipment.getByRole('button', { name: 'View Details' }).click();
+    const link = assignment(page).getByRole('link', { name: 'Routine Inspection' });
+    const path = '#/hse/checklist/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    await expect(link).toHaveAttribute('href', path);
+    await link.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`/?role=${role}${path}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Routine Inspection');
+    await expect(page.locator('.hse-nav [aria-current]')).toHaveText('Checklist Library');
+    await expect(page.getByRole('combobox')).toHaveValue('77777777-7777-4777-8777-000000000001');
+    await expect(page.getByRole('main')).toBeFocused();
+    await page.goBack();
+    await expect(equipment).toBeVisible();
+    await page.goForward();
+    await expect(page.locator('.hse-breadcrumb [aria-current]')).toHaveText('Routine Inspection');
+    await page.getByRole('link', { name: 'Back to Checklist Library' }).click();
+    await expect(page).toHaveURL(/#\/hse\/checklist$/);
+    expect(await writes(page)).toEqual([]);
+  });
+}
+
+test('unverified assignment names stay plain text when template lookup fails', async ({ page }) => {
+  await open(page);
+  await expect(assignment(page).getByRole('link')).toBeVisible();
+  await page.evaluate(() => {
+    window.equipmentTypesTest.setFailure('template', 'FORBIDDEN');
+    return window.equipmentTypesTest.refresh();
+  });
+  await expect(panel(page).getByRole('alert').first()).toBeVisible();
+  await expect(panel(page).getByRole('link')).toHaveCount(0);
+});
+
 test('details show scoped active, inactive, default and template states without inventing pinned versions', async ({
   page,
 }) => {

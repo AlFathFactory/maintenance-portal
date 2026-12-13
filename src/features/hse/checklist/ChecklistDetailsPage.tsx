@@ -5,6 +5,7 @@ import { isUUID } from '../../../services/hse/validation';
 import { HSEError } from '../../../services/hse/errors';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import { useAuth } from '../../auth/AuthProvider';
+import { useHSERecordLabel } from '../HSEBreadcrumb';
 import { GenericChecklistEditor } from './GenericChecklistEditor';
 import { ChecklistVersionPanel } from './ChecklistVersionPanel';
 import { ChecklistVersionActions } from './ChecklistVersionActions';
@@ -94,6 +95,11 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
       query.error instanceof HSEError &&
       (query.error.code === 'UNAUTHORIZED' || query.error.code === 'FORBIDDEN'),
   );
+  const name =
+    template && template.id.toLowerCase() === templateId
+      ? checklistText(template.name_en, template.name_ar, i18n.language) || template.code
+      : null;
+  useHSERecordLabel(denied || templateQuery.isError ? null : name);
   if (denied)
     return (
       <ErrorMessage error={checklistError(denied.error, t)} retry={() => void denied.refetch()} />
@@ -133,9 +139,7 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
     <>
       <div className="hse-page-heading">
         <span className="hse-page-kicker">{t('hse.title')}</span>
-        <h1 dir="auto">
-          {checklistText(template.name_en, template.name_ar, i18n.language) || template.code}
-        </h1>
+        <h1 dir="auto">{name}</h1>
         <p className="checklist-details-code" dir="auto">
           {template.code}
         </p>

@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
+import { useHSERecordLabel } from '../HSEBreadcrumb';
 import { formatDate } from '../../../shared/date';
 import { Field } from '../../../shared/ui/Field';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
+import { isHSEAccessError } from '../../../services/hse/errors';
 import { useHSEChain, useHSEChainLineage, useHSEInspections } from '../queries';
 import { chainError, chainPath, chainStatus, replacementPath } from './chainPresentation';
 import { ChainForm } from './ChainForm';
@@ -22,7 +24,8 @@ export function ChainDetailsPage() {
   const chainQuery = useHSEChain(id);
   const lineageQuery = useHSEChainLineage(id);
   const history = useHSEInspections({ chainId: id, offset: (historyPage - 1) * 20, limit: 21 });
-  const chain = chainQuery.data;
+  const chain = isHSEAccessError(chainQuery.error) ? undefined : chainQuery.data;
+  useHSERecordLabel(chain?.tag_no);
   const edit = params.has('edit') && isHSEEngineer && chain?.status === 'active';
   const successor = lineageQuery.data?.successors[0];
   const dateTime = (value: string) =>
@@ -36,7 +39,10 @@ export function ChainDetailsPage() {
         className="chain-back"
         to={chain?.status === 'scrapped' ? '/hse/scrapped' : '/hse/chains'}
       >
-        ← {t(chain?.status === 'scrapped' ? 'chainUI.backArchive' : 'chainUI.back')}
+        <span className="hse-back-arrow" aria-hidden="true">
+          ←
+        </span>{' '}
+        {t(chain?.status === 'scrapped' ? 'chainUI.backArchive' : 'chainUI.back')}
       </Link>
       {chainQuery.isPending && <p role="status">{t('chainUI.loading')}</p>}
       {chainQuery.isError && (

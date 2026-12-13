@@ -4,6 +4,7 @@ import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import { useAuth } from '../../auth/AuthProvider';
 import { chainPath } from '../chains/chainPresentation';
 import { useHSEInspection } from '../queries';
+import { useInspectionLabel } from '../HSEBreadcrumb';
 import { InspectionRecord } from './InspectionRecord';
 import { inspectionEditPath, inspectionError } from './inspectionPresentation';
 import './inspections.css';
@@ -13,7 +14,8 @@ export function InspectionDetailsPage() {
   const { t } = useTranslation();
   const { user, isHSEEngineer } = useAuth();
   const query = useHSEInspection(id);
-  const details = query.data;
+  const details = query.isError ? undefined : query.data;
+  useInspectionLabel(details?.inspection);
   return (
     <section
       className="hse-page inspection-page inspection-details-view"

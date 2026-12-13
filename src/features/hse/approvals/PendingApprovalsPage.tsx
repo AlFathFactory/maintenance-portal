@@ -179,7 +179,7 @@ export function PendingApprovalsPage() {
             retry={() => void count.refetch()}
           />
         )}
-        {list.data && count.data !== undefined && (
+        {!list.isError && !count.isError && list.data && count.data !== undefined && (
           <>
             {list.data.length === 0 ? (
               <div className="inspection-empty">

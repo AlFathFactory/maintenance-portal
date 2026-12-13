@@ -49,7 +49,7 @@ export function DeleteChecklistConfirmation({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const submitting = useRef(false);
   async function remove() {
     if (pending || readOnly || submitting.current) return;
@@ -60,7 +60,7 @@ export function DeleteChecklistConfirmation({
       toast.show(t('checklistUI.deleted'));
       onClose();
     } catch (cause) {
-      setError(checklistError(cause, t));
+      setError(cause);
     } finally {
       submitting.current = false;
     }
@@ -82,7 +82,7 @@ export function DeleteChecklistConfirmation({
             : t('checklistUI.deleteCheckpointWarning')}
         </p>
         {readOnly && <p role="status">{t('checklistEditor.noLongerEditable')}</p>}
-        {error && <ErrorMessage error={error} />}
+        {error !== null && <ErrorMessage error={checklistError(error, t)} />}
         <div className="checklist-dialog-actions">
           <button type="button" disabled={pending} onClick={onClose}>
             {t('checklistUI.cancel')}

@@ -93,7 +93,9 @@ test('findings summary presents counts, percentages, and a period export', async
   await page.getByRole('button', { name: 'Inspection findings', exact: true }).click();
   await expect(page.locator('.hse-finding-card')).toHaveCount(4);
   await expect(page.locator('.hse-finding-faulty strong')).toHaveText('23');
-  await expect(page.locator('.hse-finding-card small').first()).toHaveText('25% of checkpoints');
+  await expect(page.locator('.hse-finding-card small').first()).toHaveText(
+    '25% of inspection points',
+  );
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export period summary CSV' }).click();
   const download = await downloadPromise;

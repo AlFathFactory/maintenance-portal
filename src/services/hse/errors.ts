@@ -43,6 +43,10 @@ export class HSEError extends Error {
   }
 }
 
+export function isHSEAccessError(cause: unknown): boolean {
+  return cause instanceof HSEError && (cause.code === 'UNAUTHORIZED' || cause.code === 'FORBIDDEN');
+}
+
 export function hseError(cause: unknown): HSEError {
   if (cause instanceof HSEError) return cause;
   const value = cause && typeof cause === 'object' ? cause : null;

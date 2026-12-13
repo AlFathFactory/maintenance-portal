@@ -48,7 +48,7 @@ export function ChecklistVersionActions({
   const toast = useToast();
   const actions = useHSEChecklistVersionActions();
   const [dialog, setDialog] = useState<'publish' | 'create' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [working, setWorking] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const submitting = useRef(false);
@@ -130,7 +130,7 @@ export function ChecklistVersionActions({
       );
     } catch (cause) {
       if (!mounted.current) return;
-      setError(checklistVersionError(cause, dialog, t));
+      setError(cause);
       if (
         cause instanceof HSEError &&
         ['FORBIDDEN', 'UNAUTHORIZED', 'NOT_FOUND', 'IMMUTABLE_RECORD'].includes(cause.code)
@@ -219,7 +219,7 @@ export function ChecklistVersionActions({
             )}
             {!pending && !eligible && <p role="status">{t('checklistLifecycle.stateChanged')}</p>}
             {pending && <p role="status">{t('checklistLifecycle.pending')}</p>}
-            {error && <ErrorMessage error={error} />}
+            {error !== null && <ErrorMessage error={checklistVersionError(error, dialog, t)} />}
             <div className="checklist-dialog-actions">
               <button type="button" disabled={pending} onClick={close}>
                 {t('checklistUI.cancel')}

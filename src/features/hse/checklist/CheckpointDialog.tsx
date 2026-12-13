@@ -70,7 +70,7 @@ export function CheckpointForm({
   const [arabic, setArabic] = useState(item?.check_text_ar ?? '');
   const [descriptionEnglish, setDescriptionEnglish] = useState(item?.description_en ?? '');
   const [descriptionArabic, setDescriptionArabic] = useState(item?.description_ar ?? '');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const submitting = useRef(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -91,7 +91,7 @@ export function CheckpointForm({
       toast.show(t('checklistUI.saved'));
       onClose();
     } catch (cause) {
-      setError(checklistError(cause, t));
+      setError(cause);
     } finally {
       submitting.current = false;
     }
@@ -157,7 +157,7 @@ export function CheckpointForm({
           )}
         </fieldset>
         {readOnly && <p role="status">{t('checklistEditor.noLongerEditable')}</p>}
-        {error && <ErrorMessage error={error} />}
+        {error !== null && <ErrorMessage error={checklistError(error, t)} />}
         <div className="checklist-dialog-actions">
           <button type="button" onClick={onClose} disabled={pending}>
             {t('checklistUI.cancel')}

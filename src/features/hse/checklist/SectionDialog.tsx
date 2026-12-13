@@ -75,7 +75,7 @@ export function SectionForm({
   const [arabic, setArabic] = useState(section?.name_ar ?? '');
   const [descriptionEnglish, setDescriptionEnglish] = useState(section?.description_en ?? '');
   const [descriptionArabic, setDescriptionArabic] = useState(section?.description_ar ?? '');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const submitting = useRef(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,7 +106,7 @@ export function SectionForm({
             typeof detail === 'object' &&
             'message' in detail &&
             /section_key/i.test(String(detail.message))));
-      setError(duplicateKey ? t('checklistUI.duplicateKey') : checklistError(cause, t));
+      setError(duplicateKey ? 'SECTION_KEY' : cause);
     } finally {
       submitting.current = false;
     }
@@ -183,7 +183,13 @@ export function SectionForm({
           )}
         </fieldset>
         {readOnly && <p role="status">{t('checklistEditor.noLongerEditable')}</p>}
-        {error && <ErrorMessage error={error} />}
+        {error !== null && (
+          <ErrorMessage
+            error={
+              error === 'SECTION_KEY' ? t('checklistUI.duplicateKey') : checklistError(error, t)
+            }
+          />
+        )}
         <div className="checklist-dialog-actions">
           <button type="button" onClick={onClose} disabled={pending}>
             {t('checklistUI.cancel')}

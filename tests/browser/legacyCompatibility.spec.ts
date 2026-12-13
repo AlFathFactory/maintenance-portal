@@ -50,6 +50,78 @@ async function mockSession(page: Page, userId: string) {
   );
 }
 
+for (const user of [inspector, engineer]) {
+  test(`HSE sidebar follows each permitted route for ${user === engineer ? 'Engineer' : 'Supervisor'}`, async ({
+    page,
+  }) => {
+    await mockSession(page, user);
+    await page.route(`${api}/rest/v1/**`, (route) => {
+      const request = route.request();
+      const endpoint = new URL(request.url()).pathname.split('/').pop();
+      if (endpoint === 'hse_members' || endpoint === 'maintenance_admins') return route.fallback();
+      if (request.method() === 'HEAD')
+        return route.fulfill({
+          headers: { 'content-range': '*/0', 'access-control-expose-headers': 'content-range' },
+        });
+      if (request.method() === 'GET' || endpoint?.startsWith('hse_list_'))
+        return route.fulfill({ json: [] });
+      return route.abort();
+    });
+    await page.goto('/#/hse/');
+    const nav = page.locator('.hse-nav');
+    const active = nav.locator('[aria-current="page"]');
+    const paths = [
+      '',
+      '/reports',
+      '/chains',
+      '/scrapped',
+      '/inspections',
+      ...(user === engineer ? ['/approvals'] : []),
+      '/checklist',
+      '/equipment-types',
+    ];
+    await expect(nav.getByRole('link')).toHaveCount(paths.length);
+    await expect(active).toHaveText('Dashboard');
+    for (const path of paths) {
+      const href = `#/hse${path}`;
+      await nav.locator(`a[href="${href}"]`).click();
+      await expect(page).toHaveURL('/' + href);
+      await expect(active).toHaveAttribute('href', href);
+      await expect(nav.locator('.active')).toHaveCount(1);
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.locator('.hse-breadcrumb [aria-current]')).toHaveText(
+        await active.innerText(),
+      );
+    }
+    await page.goto('/#/hse/checklist/not/a/route');
+    await expect(active).toHaveCount(0);
+    await page.locator('.hse-breadcrumb').getByRole('link', { name: 'HSE' }).click();
+    await expect(active).toHaveText('Dashboard');
+    if (user === inspector) {
+      await page.goto('/#/hse/approvals');
+      await expect(page).toHaveURL(/#\/access-denied$/);
+    }
+  });
+}
+
+test('navigation waits for authorization before showing management links', async ({ page }) => {
+  await mockSession(page, engineer);
+  let resume!: () => void;
+  const held = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route(`${api}/rest/v1/hse_members?*`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto('/#/hse/chains/new');
+  await expect(page.getByRole('status')).toBeVisible();
+  await expect(page.locator('.hse-nav, .chain-create-page')).toHaveCount(0);
+  resume();
+  await expect(page.locator('.hse-breadcrumb [aria-current]')).toHaveText('Add chain');
+  await expect(page.locator('.hse-nav [aria-current]')).toHaveText('Chain Inventory');
+});
+
 for (const [path, endpoint, code] of [
   ['checklist', 'rpc/hse_list_checklist_templates', 'PGRST303'],
   ['chains', 'hse_chains', 'PGRST301'],
@@ -65,6 +137,8 @@ for (const [path, endpoint, code] of [
     await expect(page.getByText(/Incorrect email or password|JWT expired/)).toHaveCount(0);
     if (path === 'checklist')
       await expect(page.getByRole('button', { name: 'Create Checklist' })).toHaveCount(0);
+    if (path === 'chains')
+      await expect(page.getByRole('link', { name: 'Add chain' })).toHaveCount(0);
     await page.getByRole('button', { name: 'AR', exact: true }).click();
     await expect(page.getByText(/انتهت صلاحية الجلسة/).first()).toBeVisible();
   });
@@ -110,11 +184,15 @@ test('Chain inspection and approval survive independent generic V1 publication',
   await page.goto('/#/hse/chains');
   await page.getByRole('link', { name: 'View details' }).click();
   await expect(page).toHaveURL(`/#/hse/chains/${chainId}`);
+  await expect(page.locator('.hse-breadcrumb [aria-current]')).toHaveText('CHAIN-007');
+  await expect(page.locator('.hse-nav [aria-current]')).toHaveText('Chain Inventory');
   await page.getByRole('link', { name: 'New inspection' }).click();
   await expect(page.locator('.inspection-checklist-version strong')).toHaveText('Version 1');
   const date = await page.locator('input[type=date]').inputValue();
   await page.getByRole('button', { name: 'Create Draft' }).click();
   await expect(page).toHaveURL(`/#/hse/inspections/${inspectionId}/edit`);
+  await expect(page.locator('.hse-nav [aria-current]')).toHaveText('Inspections');
+  await expect(page.locator('.hse-breadcrumb')).toContainText('Edit Draft · CHAIN-007');
   await page.getByRole('radio', { name: 'Faulty' }).check();
   await page
     .getByRole('textbox', { name: 'Comments & Corrective Actions' })
@@ -155,7 +233,11 @@ test('Chain inspection and approval survive independent generic V1 publication',
   await attach(review);
   const historyPath = `/#/hse/inspections/${inspectionId}`;
   await review.goto(historyPath);
+  await expect(review.locator('.hse-breadcrumb')).toContainText('CHAIN-007');
+  await expect(review.locator('.hse-breadcrumb')).not.toContainText(inspectionId);
   await review.getByRole('link', { name: 'Review' }).click();
+  await expect(review.locator('.hse-nav [aria-current]')).toHaveText('Pending Approvals');
+  await expect(review.locator('.hse-breadcrumb')).toContainText('Review · CHAIN-007');
   await confirmAction(review, 'Sign as HSE Engineer');
   await confirmAction(review, 'Approve inspection');
   await expect(review).toHaveURL(historyPath);

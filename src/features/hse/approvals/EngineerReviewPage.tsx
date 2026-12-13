@@ -3,11 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { InspectionDetails } from '../../../domain/hse';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
+import { isHSEAccessError } from '../../../services/hse/errors';
 import { useToast } from '../../../shared/ui/ToastProvider';
 import { useAuth } from '../../auth/AuthProvider';
+import { useInspectionLabel } from '../HSEBreadcrumb';
 import { ChecklistDialog } from '../checklist/ChecklistDialog';
 import { InspectionRecord } from '../inspections/InspectionRecord';
-import { inspectionError, inspectionPath } from '../inspections/inspectionPresentation';
+import {
+  inspectionErrorKey,
+  inspectionError,
+  inspectionPath,
+} from '../inspections/inspectionPresentation';
 import { useHSEInspection, useHSEInspectionActions } from '../queries';
 import {
   approvalReadiness,
@@ -32,7 +38,8 @@ export function EngineerReviewPage() {
   const [uncertain, setUncertain] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const details = query.data;
+  const details = isHSEAccessError(query.error) ? undefined : query.data;
+  useInspectionLabel(details?.inspection, t('approvalUI.review'));
   const readiness = details ? approvalReadiness(details, user?.id ?? null, isHSEEngineer) : null;
   const mayAct = !busy && !uncertain && !query.isFetching && !query.isError;
 
@@ -55,11 +62,11 @@ export function EngineerReviewPage() {
     try {
       const current = await refresh();
       if (!current) {
-        setError(t('approvalUI.refreshRequired'));
+        setError('approvalUI.refreshRequired');
         return;
       }
       if (!approvalReadiness(current, user?.id ?? null, isHSEEngineer).canSign) {
-        setMessage(t('approvalUI.stateChanged'));
+        setMessage('approvalUI.stateChanged');
         setDialog(null);
         return;
       }
@@ -73,20 +80,20 @@ export function EngineerReviewPage() {
             signature.signer_role === 'hse_engineer' && signature.signed_by === user?.id,
         )
       ) {
-        setMessage(t('approvalUI.signed'));
+        setMessage('approvalUI.signed');
         toast.show(t('approvalUI.signed'));
-      } else setError(t('approvalUI.refreshRequired'));
+      } else setError('approvalUI.refreshRequired');
     } catch (cause) {
       const updated = await refresh();
       setDialog(null);
       setConfirmed(false);
-      if (!updated) setError(t('approvalUI.refreshRequired'));
+      if (!updated) setError('approvalUI.refreshRequired');
       else {
         const outcome = signRecovery(updated, user?.id ?? null);
-        if (outcome === 'signed') setMessage(t('approvalUI.signedRecovered'));
-        else if (outcome === 'other_signer') setMessage(t('approvalUI.otherSigner'));
-        else if (outcome === 'state_changed') setMessage(t('approvalUI.stateChanged'));
-        else setError(inspectionError(cause, t));
+        if (outcome === 'signed') setMessage('approvalUI.signedRecovered');
+        else if (outcome === 'other_signer') setMessage('approvalUI.otherSigner');
+        else if (outcome === 'state_changed') setMessage('approvalUI.stateChanged');
+        else setError(inspectionErrorKey(cause));
       }
     } finally {
       busyRef.current = false;
@@ -103,14 +110,14 @@ export function EngineerReviewPage() {
     try {
       const current = await refresh();
       if (!current) {
-        setError(t('approvalUI.refreshRequired'));
+        setError('approvalUI.refreshRequired');
         return;
       }
       if (!approvalReadiness(current, user?.id ?? null, isHSEEngineer).canApprove) {
         setMessage(
           current.inspection.status === 'approved'
-            ? t('approvalUI.alreadyProcessed')
-            : t('approvalUI.stateChanged'),
+            ? 'approvalUI.alreadyProcessed'
+            : 'approvalUI.stateChanged',
         );
         setDialog(null);
         return;
@@ -122,17 +129,17 @@ export function EngineerReviewPage() {
       if (updated?.inspection.status === 'approved') {
         toast.show(t('approvalUI.approved'));
         navigate(inspectionPath(id));
-      } else setError(t('approvalUI.refreshRequired'));
+      } else setError('approvalUI.refreshRequired');
     } catch (cause) {
       const updated = await refresh();
       setDialog(null);
       setConfirmed(false);
-      if (!updated) setError(t('approvalUI.refreshRequired'));
+      if (!updated) setError('approvalUI.refreshRequired');
       else {
         const outcome = approvalRecovery(updated, user?.id ?? null, isHSEEngineer);
-        if (outcome === 'approved') setMessage(t('approvalUI.alreadyProcessed'));
-        else if (outcome === 'retry') setError(t('approvalUI.approvalFailed'));
-        else setError(inspectionError(cause, t));
+        if (outcome === 'approved') setMessage('approvalUI.alreadyProcessed');
+        else if (outcome === 'retry') setError('approvalUI.approvalFailed');
+        else setError(inspectionErrorKey(cause));
       }
     } finally {
       busyRef.current = false;
@@ -143,7 +150,10 @@ export function EngineerReviewPage() {
   return (
     <section className="hse-page approval-page inspection-page" aria-labelledby="hse-page-title">
       <Link className="inspection-back" to="/hse/approvals">
-        ← {t('approvalUI.back')}
+        <span className="hse-back-arrow" aria-hidden="true">
+          ←
+        </span>{' '}
+        {t('approvalUI.back')}
       </Link>
       {query.isPending && <p role="status">{t('inspectionUI.loading')}</p>}
       {query.isError && (
@@ -181,10 +191,10 @@ export function EngineerReviewPage() {
                   : t('approvalUI.otherSigner')}
               </p>
             )}
-            {message && <p role="status">{message}</p>}
+            {message && <p role="status">{t(message)}</p>}
             {error && (
               <ErrorMessage
-                error={error}
+                error={t(error)}
                 retry={() => {
                   void refresh();
                 }}

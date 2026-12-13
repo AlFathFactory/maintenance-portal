@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { isUUID } from '../../../services/hse/validation';
 import type { TFunction } from 'i18next';
 import type {
   HSEChecklistAssignment,
   HSEEligibleChecklist,
   HSEEquipmentType,
 } from '../../../domain/hseChecklist';
-import { HSEError } from '../../../services/hse/errors';
+import { HSEError, isHSEAccessError } from '../../../services/hse/errors';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import { useToast } from '../../../shared/ui/ToastProvider';
 import { useAuth } from '../../auth/AuthProvider';
@@ -88,9 +90,7 @@ export function EquipmentTypeAssignments({
     : undefined;
   const type = useHSEEquipmentType(equipmentType.id);
   const actions = useHSEChecklistAssignmentActions();
-  const denied = [list.error, eligible.error, type.error, error].some(
-    (cause) => cause instanceof HSEError && ['FORBIDDEN', 'UNAUTHORIZED'].includes(cause.code),
-  );
+  const denied = [list.error, eligible.error, type.error, error].some(isHSEAccessError);
   const canManage = Boolean(user && !loading && hseRole === 'hse_engineer' && !denied);
   const allowed = useRef(canManage);
   allowed.current = canManage;
@@ -314,7 +314,7 @@ export function EquipmentTypeAssignments({
                       )
                 }
                 canManage={canManage}
-                disabled={locked || confirmation !== null}
+                disabled={locked || confirmation !== null || denied}
                 canDefault={equipmentType.is_active && !eligible.isError && !type.isError}
                 onDefault={() => void mutate('default', row)}
                 onDeactivate={(name) => {
@@ -404,8 +404,9 @@ function AssignmentRow({
 }) {
   const { t, i18n } = useTranslation();
   const template = useHSEChecklistTemplate(assignment.checklist_template_id);
+  const validId = isUUID(assignment.checklist_template_id);
   const record =
-    !template.isError && template.data?.id === assignment.checklist_template_id
+    validId && !template.isError && template.data?.id === assignment.checklist_template_id
       ? template.data
       : null;
   const name = record
@@ -416,13 +417,23 @@ function AssignmentRow({
       : t('checklistAssignments.unavailable');
   return (
     <article className="equipment-assignment" aria-label={name}>
-      <h4 dir="auto">{name}</h4>
+      <h4 dir="auto">
+        {record && !disabled && !template.isFetching ? (
+          <Link className="equipment-assignment-link" to={`/hse/checklist/${record.id}`}>
+            {name}
+          </Link>
+        ) : (
+          name
+        )}
+      </h4>
       {record && (
         <p className="checklist-card-code" dir="ltr">
           {record.code}
         </p>
       )}
-      {template.isPending && <p role="status">{t('checklistAssignments.loadingName')}</p>}
+      {validId && template.isPending && (
+        <p role="status">{t('checklistAssignments.loadingName')}</p>
+      )}
       {template.isError && (
         <ErrorMessage
           error={assignmentError(template.error, t)}
@@ -455,7 +466,7 @@ function AssignmentRow({
       {eligible && (
         <p>{t('checklistAssignments.currentPublished', { version: eligible.version_number })}</p>
       )}
-      {canManage && (
+      {canManage && validId && !isHSEAccessError(template.error) && (
         <div className="equipment-type-actions">
           {assignment.is_active && !assignment.is_default && eligible && canDefault && (
             <button type="button" disabled={disabled} onClick={onDefault}>

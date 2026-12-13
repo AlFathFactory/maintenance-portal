@@ -34,6 +34,65 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+for (const width of [375, 768, 1366]) {
+  test(`nested navigation and localized breadcrumbs at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openDetails(page, '', draftId);
+    await expectContent(page);
+    const url = page.url();
+    const trail = page.locator('.hse-breadcrumb');
+    const current = trail.locator('[aria-current="page"]');
+    const active = page.locator('.hse-nav [aria-current="page"]');
+    const toggle = page.locator('.hse-menu-toggle');
+    for (const language of ['en', 'ar']) {
+      const arabic = language === 'ar';
+      const library = arabic ? 'مكتبة قوائم الفحص' : 'Checklist Library';
+      const name = arabic ? 'فحص السلاسل' : 'Chain inspection';
+      await page.getByRole('button', { name: language.toUpperCase(), exact: true }).click();
+      await expect(page.locator('html')).toHaveAttribute('dir', arabic ? 'rtl' : 'ltr');
+      await expect(page).toHaveURL(url);
+      await expect(page.getByRole('combobox')).toHaveValue(draftId);
+      await expect(current).toHaveText(name);
+      await expect(page).toHaveTitle(new RegExp(name));
+      await expect(trail).not.toContainText(templateId);
+      await expect(trail).not.toContainText(draftId);
+      await expect(trail.getByRole('link', { name: library })).toBeVisible();
+      await expect(summary(page).locator('dd').nth(1)).toHaveText(arabic ? 'مسودة' : 'Draft');
+      await expect(active).toHaveText(library);
+      await expect(active).toHaveClass(/active/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await page.screenshot({ path: testInfo.outputPath(`checklist-${language}-${width}.png`) });
+      if (width < 900) {
+        await toggle.press('Enter');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.locator('.hse-nav a').first()).toBeFocused();
+        await expect(active).toBeInViewport();
+        await page.keyboard.press('Escape');
+        await expect(toggle).toBeFocused();
+      }
+    }
+    await page.reload();
+    await expect(current).toHaveText('Chain inspection');
+    await expect(page.getByRole('combobox')).toHaveValue(draftId);
+    await trail.getByRole('link', { name: 'Checklist Library' }).press('Enter');
+    await expect(page).toHaveURL(/#\/hse\/checklist$/);
+    await expect(page.getByRole('main')).toBeFocused();
+    await page.goBack();
+    await expect(page.getByRole('combobox')).toHaveValue(draftId);
+    await page.goForward();
+    await expect(current).toHaveText('Checklist Library');
+    await openDetails(page, 'long');
+    await expect(current).toHaveText('LongChecklistName'.repeat(20));
+    await page.getByRole('button', { name: 'AR', exact: true }).click();
+    await expect(current).toHaveText('اسمقائمةطويل'.repeat(20));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });
+}
+
 test('library links use template UUIDs, default to Published and fetch only selected content', async ({
   page,
 }) => {
@@ -208,7 +267,7 @@ test('no versions, empty Drafts, empty sections and unavailable dates remain dis
   await expect(summary(page).locator('dd').nth(2)).toHaveText('0');
   await expect(summary(page).locator('dd').nth(3)).toHaveText('0');
   await openDetails(page, 'emptySection');
-  await expect(page.getByText('No checkpoints in this section.')).toBeVisible();
+  await expect(page.getByText('No inspection points in this section.')).toBeVisible();
   await expect(summary(page).locator('dd').nth(3)).toHaveText('2');
   await openDetails(page, 'missingDates');
   await expectContent(page);
@@ -352,7 +411,7 @@ test('shared renderer keeps typed legacy callbacks and English checkpoint fallba
   await expect(page.getByText('Legacy checkpoint', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Edit section', exact: true }).click();
   await page
-    .getByRole('button', { name: 'Edit checkpoint: Legacy checkpoint', exact: true })
+    .getByRole('button', { name: 'Edit inspection point: Legacy checkpoint', exact: true })
     .click();
   expect(await page.evaluate(() => window.checklistLibraryTest.legacyActions)).toEqual([
     'section:1',

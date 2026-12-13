@@ -54,6 +54,12 @@ test('native active Draft exposes CRUD; required fields, format and duplicate ke
   await expect(page.getByRole('alert')).toHaveText(
     'This section key already exists in this version.',
   );
+  // Simulate an app language change without dismissing the modal.
+  await page.getByRole('button', { name: 'AR', exact: true }).dispatchEvent('click');
+  await expect(page.getByRole('dialog', { name: 'إضافة قسم' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('مفتاح هذا القسم موجود بالفعل في الإصدار.');
+  await expect(page.getByRole('textbox', { name: 'مفتاح القسم' })).toHaveValue('condition');
+  await page.getByRole('button', { name: 'EN', exact: true }).dispatchEvent('click');
   expect(await calls(page)).toEqual([]);
   await page.getByRole('textbox', { name: 'Section key', exact: true }).fill('new_section');
   await page
@@ -133,7 +139,7 @@ test('section delete names the section, warns of cascade, retains content on err
   await page.getByRole('button', { name: 'Delete section', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Condition');
-  await expect(dialog).toContainText('its 1 checkpoints');
+  await expect(dialog).toContainText('its inspection points (1)');
   expect(await calls(page)).toEqual([]);
   await page.evaluate(() => window.checklistLibraryTest.setMutationFailure('NETWORK_ERROR'));
   await dialog.getByRole('button', { name: 'Confirm deletion', exact: true }).click();
@@ -164,11 +170,11 @@ test('checkpoint create uses selected UUID parents, next order, nullable Arabic 
   page,
 }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Add checkpoint', exact: true }).click();
+  await page.getByRole('button', { name: 'Add inspection point', exact: true }).click();
   await save(page);
   expect(await calls(page)).toEqual([]);
   await page
-    .getByRole('textbox', { name: 'Checkpoint text (English)', exact: true })
+    .getByRole('textbox', { name: 'Inspection point text (English)', exact: true })
     .fill('New point');
   await page
     .getByRole('textbox', { name: 'Description — English (optional)', exact: true })
@@ -177,7 +183,7 @@ test('checkpoint create uses selected UUID parents, next order, nullable Arabic 
     .getByRole('textbox', { name: 'Description — Arabic (optional)', exact: true })
     .fill('وصف النقطة');
   await expect(
-    page.getByRole('textbox', { name: 'Checkpoint text (English)', exact: true }),
+    page.getByRole('textbox', { name: 'Inspection point text (English)', exact: true }),
   ).toHaveAttribute('maxlength', '2000');
   await save(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -205,24 +211,26 @@ test('checkpoint edit and delete preserve relationships, failed text and explici
   page,
 }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Edit checkpoint: Inspect hook', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Edit inspection point: Inspect hook', exact: true })
+    .click();
   await expect(
-    page.getByRole('textbox', { name: 'Checkpoint text (Arabic, optional)', exact: true }),
+    page.getByRole('textbox', { name: 'Inspection point text (Arabic, optional)', exact: true }),
   ).toHaveValue('افحص الخطاف');
   await expect(
     page.getByRole('textbox', { name: 'Description — Arabic (optional)', exact: true }),
   ).toHaveValue('ابحث عن التلف.');
   await page
-    .getByRole('textbox', { name: 'Checkpoint text (English)', exact: true })
+    .getByRole('textbox', { name: 'Inspection point text (English)', exact: true })
     .fill('Updated hook');
   await page
-    .getByRole('textbox', { name: 'Checkpoint text (Arabic, optional)', exact: true })
+    .getByRole('textbox', { name: 'Inspection point text (Arabic, optional)', exact: true })
     .fill('فحص محدث');
   await page.evaluate(() => window.checklistLibraryTest.setMutationFailure('NETWORK_ERROR'));
   await save(page);
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(
-    page.getByRole('textbox', { name: 'Checkpoint text (English)', exact: true }),
+    page.getByRole('textbox', { name: 'Inspection point text (English)', exact: true }),
   ).toHaveValue('Updated hook');
   await page.evaluate(() => window.checklistLibraryTest.setMutationFailure(null));
   await save(page);
@@ -239,11 +247,15 @@ test('checkpoint edit and delete preserve relationships, failed text and explici
       },
     },
   });
-  await page.getByRole('button', { name: 'Delete checkpoint: Updated hook', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Delete inspection point: Updated hook', exact: true })
+    .click();
   await expect(page.getByRole('dialog')).toContainText('Updated hook');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await calls(page)).toHaveLength(2);
-  await page.getByRole('button', { name: 'Delete checkpoint: Updated hook', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Delete inspection point: Updated hook', exact: true })
+    .click();
   await page.evaluate(() => window.checklistLibraryTest.setMutationFailure('NETWORK_ERROR'));
   await page.getByRole('button', { name: 'Confirm deletion', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
@@ -326,9 +338,9 @@ test('missing concurrent section disables retry and stale cached parents cannot 
   page,
 }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Add checkpoint', exact: true }).click();
+  await page.getByRole('button', { name: 'Add inspection point', exact: true }).click();
   await page
-    .getByRole('textbox', { name: 'Checkpoint text (English)', exact: true })
+    .getByRole('textbox', { name: 'Inspection point text (English)', exact: true })
     .fill('Keep this text');
   await page.evaluate((id) => {
     window.checklistLibraryTest.removeSection(id);
@@ -337,7 +349,7 @@ test('missing concurrent section disables retry and stale cached parents cannot 
   await save(page);
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('no longer available');
   await expect(
-    page.getByRole('textbox', { name: 'Checkpoint text (English)', exact: true }),
+    page.getByRole('textbox', { name: 'Inspection point text (English)', exact: true }),
   ).toHaveValue('Keep this text');
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
 });
@@ -394,10 +406,10 @@ test('legacy dialog wrappers continue to call numeric Chain mutations exclusivel
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: 'Legacy add checkpoint', exact: true }).click();
   await page
-    .getByRole('textbox', { name: 'Checkpoint text (English)', exact: true })
+    .getByRole('textbox', { name: 'Inspection point text (English)', exact: true })
     .fill('Legacy point');
   await expect(
-    page.getByRole('textbox', { name: 'Checkpoint text (Arabic, optional)', exact: true }),
+    page.getByRole('textbox', { name: 'Inspection point text (Arabic, optional)', exact: true }),
   ).toHaveCount(0);
   await save(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -456,7 +468,10 @@ for (const width of [375, 768, 1366]) {
       });
       await page.keyboard.press('Escape');
       await page
-        .getByRole('button', { name: arabic ? 'إضافة نقطة فحص' : 'Add checkpoint', exact: true })
+        .getByRole('button', {
+          name: arabic ? 'إضافة نقطة فحص' : 'Add inspection point',
+          exact: true,
+        })
         .click();
       await expect(dialog).toBeVisible();
       expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
@@ -543,13 +558,13 @@ test.describe('ordering', () => {
     const before = await serverContent(page);
     const view = sectionView(page, section);
     await expect(
-      view.getByRole('button', { name: 'Move Checkpoint Up: Inspect hook', exact: true }),
+      view.getByRole('button', { name: 'Move Inspection Point Up: Inspect hook', exact: true }),
     ).toBeDisabled();
     await expect(
-      view.getByRole('button', { name: 'Move Checkpoint Down: Inspect chain', exact: true }),
+      view.getByRole('button', { name: 'Move Inspection Point Down: Inspect chain', exact: true }),
     ).toBeDisabled();
     await view
-      .getByRole('button', { name: 'Move Checkpoint Down: Inspect hook', exact: true })
+      .getByRole('button', { name: 'Move Inspection Point Down: Inspect hook', exact: true })
       .click();
     await expect(view.locator('.checklist-item-text')).toHaveText([
       'Inspect latch',
@@ -557,7 +572,7 @@ test.describe('ordering', () => {
       'Inspect chainLook for damage.',
     ]);
     await view
-      .getByRole('button', { name: 'Move Checkpoint Up: Inspect chain', exact: true })
+      .getByRole('button', { name: 'Move Inspection Point Up: Inspect chain', exact: true })
       .click();
     await expect(view.locator('.checklist-item-text')).toHaveText([
       'Inspect latch',
@@ -590,7 +605,7 @@ test.describe('ordering', () => {
     await expect(page.getByText('Saving order', { exact: false })).toBeVisible();
     for (const name of [
       'Move Section Down: Condition',
-      'Move Checkpoint Down: Inspect hook',
+      'Move Inspection Point Down: Inspect hook',
       'Edit section',
       'Publish Version',
     ]) {
@@ -679,7 +694,7 @@ test.describe('ordering', () => {
     await open(page, 'ordering');
     await page.evaluate(() => window.checklistLibraryTest.holdMutation());
     await page
-      .getByRole('button', { name: 'Move Checkpoint Down: Inspect hook', exact: true })
+      .getByRole('button', { name: 'Move Inspection Point Down: Inspect hook', exact: true })
       .click();
     await expect.poll(async () => (await calls(page)).length).toBe(1);
     await page.evaluate((id) => window.checklistLibraryTest.addRemoteCheckpoint(id), section);
@@ -688,7 +703,7 @@ test.describe('ordering', () => {
     await expect(sectionView(page, section).locator('.checklist-item-text')).toHaveCount(4);
     await expect(page.locator('.toast')).toHaveCount(0);
     await page
-      .getByRole('button', { name: 'Move Checkpoint Down: Inspect hook', exact: true })
+      .getByRole('button', { name: 'Move Inspection Point Down: Inspect hook', exact: true })
       .click();
     await expect(page.locator('.toast')).toHaveText('Order updated.');
     expect((await calls(page))[1]).toEqual({
@@ -722,7 +737,9 @@ test.describe('ordering', () => {
       await page.evaluate((code) => window.checklistLibraryTest.setMutationFailure(code), code);
       await page.getByRole('button', { name: 'Move Section Down: Condition', exact: true }).click();
       await expect(page.getByRole('alert')).toBeVisible();
-      await expect(page.getByRole('button', { name: /^Move (Section|Checkpoint)/ })).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: /^Move (Section|Inspection Point)/ }),
+      ).toHaveCount(0);
       await expect(page.getByRole('alert')).not.toContainText('sensitive database diagnostic');
       await expect(page.locator('.toast')).toHaveCount(0);
     });
@@ -741,9 +758,11 @@ test.describe('ordering', () => {
         `/tests/browser/fixtures/checklistLibrary.html?detail=${mode}&role=${role}#/hse/checklist/${template}?versionId=${version}`,
       );
       await expect(page.locator('.checklist-details-summary')).toBeVisible();
-      await expect(page.getByRole('button', { name: /^Move (Section|Checkpoint)/ })).toHaveCount(0);
       await expect(
-        page.getByRole('button', { name: /^Update (section|checkpoint) numbering/ }),
+        page.getByRole('button', { name: /^Move (Section|Inspection Point)/ }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: /^Update (section|inspection point) numbering/ }),
       ).toHaveCount(0);
       expect(await calls(page)).toEqual([]);
     });
@@ -757,7 +776,9 @@ test.describe('ordering', () => {
       `/tests/browser/fixtures/checklistLibrary.html?detail=foreignContent#/hse/checklist/${template}?versionId=${draft}`,
     );
     await expect(page.getByRole('alert')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Move (Section|Checkpoint)/ })).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: /^Move (Section|Inspection Point)/ }),
+    ).toHaveCount(0);
     await page.goto(
       `/tests/browser/fixtures/checklistLibrary.html?role=anonymous#/hse/checklist/${template}?versionId=${draft}`,
     );
@@ -776,11 +797,11 @@ test.describe('ordering', () => {
       ).toHaveCount(0);
       for (const entry of initial?.sections ?? []) {
         await sectionView(page, entry.id)
-          .getByRole('button', { name: 'Update checkpoint numbering', exact: true })
+          .getByRole('button', { name: 'Update inspection point numbering', exact: true })
           .click();
         await expect(
           sectionView(page, entry.id).getByRole('button', {
-            name: 'Update checkpoint numbering',
+            name: 'Update inspection point numbering',
             exact: true,
           }),
         ).toHaveCount(0);

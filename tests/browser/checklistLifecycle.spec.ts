@@ -40,7 +40,7 @@ test('publish confirmation names the template/version, supports Cancel and resto
   const dialog = page.getByRole('dialog', { name: 'Publish Version', exact: true });
   await expect(dialog).toContainText('Chain inspection');
   await expect(dialog).toContainText('Version 3');
-  await expect(dialog).toContainText('1 sections · 1 checkpoints');
+  await expect(dialog).toContainText('Sections: 1 · Inspection points: 1');
   await expect(dialog).toContainText('read-only');
   await expect(dialog).toContainText('archive it automatically');
   await page.getByRole('button', { name: 'Confirm Publish', exact: true }).focus();
@@ -176,9 +176,9 @@ test('clone waits for invalidation, selects new UUID and never displays old cont
   await expect(page.locator('.checklist-sections')).toHaveCount(0);
   await page.evaluate(() => window.checklistLibraryTest.releaseDetails('content'));
   await expect(summary(page).locator('dd').nth(1)).toHaveText('Draft');
-  await page.getByRole('button', { name: 'Add checkpoint', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add inspection point', exact: true }).first().click();
   await page
-    .getByRole('textbox', { name: 'Checkpoint text (English)', exact: true })
+    .getByRole('textbox', { name: 'Inspection point text (English)', exact: true })
     .fill('New Draft checkpoint');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
