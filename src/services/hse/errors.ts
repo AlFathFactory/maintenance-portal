@@ -49,6 +49,8 @@ export function hseError(cause: unknown): HSEError {
   const code = value && 'code' in value ? String(value.code) : '';
   const message = value && 'message' in value ? String(value.message) : String(cause);
   if (
+    code === 'PGRST301' ||
+    code === 'PGRST303' ||
     ['bad_jwt', 'session_not_found', 'session_expired', 'refresh_token_not_found'].includes(code) ||
     (value && 'name' in value && value.name === 'AuthSessionMissingError')
   )

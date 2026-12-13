@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
+import { HSEError } from '../../../services/hse/errors';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import type {
   HSEChecklistCreateInput,
@@ -48,6 +49,11 @@ export function ChecklistManagementPage() {
     [search, active, page],
   );
   const list = useHSEChecklistTemplates(filter);
+  const denied =
+    list.isError &&
+    list.error instanceof HSEError &&
+    ['FORBIDDEN', 'UNAUTHORIZED'].includes(list.error.code);
+  const canCreate = hseRole === 'hse_engineer' && !denied;
   const searching = searchInput.trim() !== search;
   const recovering = !list.isError && list.data?.length === 0 && page > 1;
 
@@ -76,13 +82,13 @@ export function ChecklistManagementPage() {
           <h1 id="hse-page-title">{t('checklistLibrary.title')}</h1>
           <p>{t('checklistLibrary.intro')}</p>
         </div>
-        {hseRole === 'hse_engineer' && (
+        {canCreate && (
           <button type="button" className="checklist-primary" onClick={() => setCreating(true)}>
             {t('checklistCreate.open')}
           </button>
         )}
       </div>
-      {created && (
+      {created && !denied && (
         <div className="checklist-created-summary" role="status">
           <strong>{t('checklistCreate.createdSummary')}</strong>
           <span dir="auto">
@@ -185,7 +191,7 @@ export function ChecklistManagementPage() {
           </>
         )}
       </div>
-      {creating && hseRole === 'hse_engineer' && (
+      {creating && canCreate && (
         <CreateChecklistDialog
           onClose={() => setCreating(false)}
           onCreated={(result, input) => {

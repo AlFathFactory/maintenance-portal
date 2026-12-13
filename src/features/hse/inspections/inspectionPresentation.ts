@@ -23,7 +23,7 @@ export function inspectionStatus(status: InspectionStatus, t: TFunction): string
 export function inspectionError(cause: unknown, t: TFunction): string {
   if (cause instanceof HSEError) {
     if (cause.code === 'FORBIDDEN') return t('errors.forbidden');
-    if (cause.code === 'UNAUTHORIZED') return t('auth.invalid');
+    if (cause.code === 'UNAUTHORIZED') return t('hse.sessionExpired');
     if (cause.code === 'NETWORK_ERROR') return t('errors.network');
     if (cause.code === 'SUPABASE_UNAVAILABLE') return t('errors.supabaseUnavailable');
     if (cause.code === 'INCOMPLETE_INSPECTION') return t('inspectionUI.completeToSign');

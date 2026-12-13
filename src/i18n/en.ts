@@ -203,6 +203,7 @@ export const en = {
       'This code points to an older equipment link that visitors can no longer open. Ask a maintenance admin to print the new QR code from the equipment profile.',
   },
   hse: {
+    sessionExpired: 'Your session has expired. Sign in again to access HSE.',
     title: 'Health, Safety & Environment (HSE)',
     shortName: 'HSE',
     engineer: 'HSE Engineer',
