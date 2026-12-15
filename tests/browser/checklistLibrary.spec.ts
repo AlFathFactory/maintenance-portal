@@ -34,7 +34,7 @@ test('library renders independent templates, versions, current counts and nullab
   await expect(chain.getByText('Active', { exact: true })).toBeVisible();
   await expect(chain.getByText('Published V1')).toBeVisible();
   await expect(chain.getByText('Draft V2')).toBeVisible();
-  await expect(chain.getByText('Latest Version: V2')).toBeVisible();
+  await expect(chain.getByText('Latest Version: V2')).toHaveCount(0);
   await expect(chain.locator('dd')).toHaveText(['3', '15']);
   await expect(chain.getByText('Content counts for the Published version.')).toBeVisible();
   const missing = cards(page).nth(1);
@@ -49,6 +49,37 @@ test('library renders independent templates, versions, current counts and nullab
   await expect(cards(page).getByRole('button')).toHaveCount(0);
   const calls = await page.evaluate(() => window.checklistLibraryTest.calls);
   expect(calls).toEqual([{ search: null, active: null, limit: 12, offset: 0 }]);
+});
+
+test('library restores search, status and page after browser and in-app returns', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  const search = page.getByRole('searchbox');
+  const status = page.getByLabel('Checklist status');
+  await status.selectOption('inactive');
+  await search.fill('checklist');
+  await expect(page.getByText('Page 1 of 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const finalCard = page.getByRole('article', { name: 'Checklist 26' });
+  await finalCard.getByRole('link').click();
+  await expect(page.getByRole('link', { name: 'Back to Checklist Library' })).toBeVisible();
+  await page.goBack();
+  await expect(finalCard).toBeVisible();
+  await expect(search).toHaveValue('checklist');
+  await expect(status).toHaveValue('inactive');
+  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear Filters' }).click();
+  await search.fill('chain_sling');
+  await expect(cards(page)).toHaveCount(1);
+  await cards(page).first().getByRole('link').click();
+  await page.getByRole('combobox').selectOption('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  await page.getByRole('link', { name: 'Back to Checklist Library' }).click();
+  await expect(search).toHaveValue('chain_sling');
+  await expect(cards(page)).toHaveCount(1);
+  await search.fill('missing-123');
+  await expect(page.locator('.checklist-empty')).toContainText('Try part of a name or code');
+  await expect(page.getByRole('button', { name: 'Clear Filters' })).toHaveCount(1);
 });
 
 test('search is debounced, uses backend filters and resets the page including Arabic search', async ({

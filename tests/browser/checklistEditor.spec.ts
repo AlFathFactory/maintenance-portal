@@ -44,6 +44,10 @@ test('native active Draft exposes CRUD; required fields, format and duplicate ke
 }) => {
   await open(page);
   await page.getByRole('button', { name: 'Add section', exact: true }).click();
+  const key = page.getByRole('textbox', { name: 'Section key', exact: true });
+  await expect(key).toHaveAccessibleDescription(/lowercase English letters/);
+  await expect(key).toHaveAttribute('required', '');
+  await expect(page.getByText('Fields marked * are required.')).toBeVisible();
   await save(page);
   expect(await calls(page)).toEqual([]);
   await sectionFields(page, 'INVALID');

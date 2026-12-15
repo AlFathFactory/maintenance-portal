@@ -119,21 +119,31 @@ export function SectionForm({
       }}
     >
       <form className="checklist-form" aria-busy={pending} onSubmit={(event) => void submit(event)}>
+        {generic && <p className="checklist-language-note">{t('checklistCreate.requiredHint')}</p>}
         <fieldset className="checklist-fields" disabled={pending || readOnly}>
           <label>
-            {t('checklistUI.sectionKey')}
+            <span>
+              {t('checklistUI.sectionKey')} {generic && <span aria-hidden="true">*</span>}
+            </span>
             <input
               required
               maxLength={generic ? 80 : undefined}
               pattern={generic ? '[a-z][a-z0-9_]{0,79}' : undefined}
-              title={generic ? t('checklistEditor.keyHint') : undefined}
+              aria-describedby={generic ? 'section-key-hint' : undefined}
               dir="ltr"
               value={key}
               onChange={(event) => setKey(event.target.value)}
             />
           </label>
+          {generic && (
+            <p id="section-key-hint" className="checklist-language-note">
+              {t('checklistEditor.keyHint')}
+            </p>
+          )}
           <label>
-            {t('checklistUI.nameEnglish')}
+            <span>
+              {t('checklistUI.nameEnglish')} {generic && <span aria-hidden="true">*</span>}
+            </span>
             <input
               required
               maxLength={generic ? 200 : undefined}
@@ -144,7 +154,9 @@ export function SectionForm({
             />
           </label>
           <label>
-            {t('checklistUI.nameArabic')}
+            <span>
+              {t('checklistUI.nameArabic')} {generic && <span aria-hidden="true">*</span>}
+            </span>
             <input
               required
               maxLength={generic ? 200 : undefined}
@@ -156,7 +168,6 @@ export function SectionForm({
           </label>
           {generic && (
             <>
-              <p className="checklist-language-note">{t('checklistEditor.keyHint')}</p>
               <label>
                 {t('checklistCreate.description_en')}
                 <textarea

@@ -105,9 +105,12 @@ export function CheckpointForm({
       }}
     >
       <form className="checklist-form" aria-busy={pending} onSubmit={(event) => void submit(event)}>
+        {generic && <p className="checklist-language-note">{t('checklistCreate.requiredHint')}</p>}
         <fieldset className="checklist-fields" disabled={pending || readOnly}>
           <label>
-            {t('checklistUI.checkpointText')}
+            <span>
+              {t('checklistUI.checkpointText')} {generic && <span aria-hidden="true">*</span>}
+            </span>
             <textarea
               required
               maxLength={generic ? 2000 : undefined}

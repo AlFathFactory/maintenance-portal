@@ -83,6 +83,16 @@ function SectionView<Section extends ChecklistDisplaySection>({
     <section className="checklist-section" aria-labelledby={`checklist-heading-${section.id}`}>
       <div className="checklist-section-header">
         <div className="checklist-section-main">
+          <button
+            type="button"
+            className="checklist-toggle"
+            aria-expanded={expanded}
+            aria-controls={contentId}
+            aria-label={t(expanded ? 'checklistUI.collapse' : 'checklistUI.expand', { name })}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? '−' : '+'}
+          </button>
           <span className="checklist-section-number">{number}</span>
           <div>
             <h2 id={`checklist-heading-${section.id}`} dir="auto">
@@ -120,7 +130,12 @@ function SectionView<Section extends ChecklistDisplaySection>({
                   )}
                 </>
               )}
-              <button type="button" disabled={actionsDisabled} onClick={() => onAddItem?.(section)}>
+              <button
+                type="button"
+                className="checklist-add-item"
+                disabled={actionsDisabled}
+                onClick={() => onAddItem?.(section)}
+              >
                 {t('checklistUI.addCheckpoint')}
               </button>
               <button
@@ -140,15 +155,6 @@ function SectionView<Section extends ChecklistDisplaySection>({
               </button>
             </>
           )}
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={contentId}
-            aria-label={t(expanded ? 'checklistUI.collapse' : 'checklistUI.expand', { name })}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded ? '−' : '+'}
-          </button>
         </div>
       </div>
       <div id={contentId} className="checklist-section-body" hidden={!expanded}>
@@ -187,7 +193,7 @@ function SectionView<Section extends ChecklistDisplaySection>({
                       onClick={() => onEditItem?.(item)}
                       aria-label={`${t('checklistUI.editCheckpoint')}: ${checklistText(item.check_text_en, item.check_text_ar, i18n.language)}`}
                     >
-                      {t('checklistUI.editCheckpoint')}
+                      {t('checklistEditor.edit')}
                     </button>
                     <button
                       type="button"
@@ -196,7 +202,7 @@ function SectionView<Section extends ChecklistDisplaySection>({
                       onClick={() => onDeleteItem?.(item)}
                       aria-label={`${t('checklistUI.deleteCheckpoint')}: ${checklistText(item.check_text_en, item.check_text_ar, i18n.language)}`}
                     >
-                      {t('checklistUI.deleteCheckpoint')}
+                      {t('checklistEditor.delete')}
                     </button>
                   </span>
                 )}

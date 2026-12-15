@@ -182,7 +182,7 @@ export function InspectionCreatePage() {
           <section className="inspection-create-step" aria-labelledby="inspection-details-step">
             <div className="inspection-create-step-heading">
               <span aria-hidden="true">2</span>
-              <h2 id="inspection-details-step">{t('inspectionUI.date')}</h2>
+              <h2 id="inspection-details-step">{t('inspectionUI.dateAndChecklist')}</h2>
             </div>
             <div className="inspection-create-grid">
               <label>

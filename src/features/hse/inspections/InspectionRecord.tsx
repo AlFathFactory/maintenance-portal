@@ -94,6 +94,9 @@ export function InspectionRecord({
           {actions}
         </div>
       </div>
+      {record.status === 'pending_approval' && (
+        <p className="inspection-notice">{t('inspectionUI.pendingReview')}</p>
+      )}
       <InspectionProgress progress={progress} unsaved={false} />
       <div className="inspection-detail-panels">
         <section className="inspection-panel">
@@ -101,7 +104,6 @@ export function InspectionRecord({
           <div className="inspection-detail-grid">
             <Field label={t('inspectionUI.date')} value={formatDate(record.inspection_date)} />
             <Field label={t('inspectionUI.checklistVersion')} value={record.template_version} />
-            <Field label={t('inspectionUI.status')} value={inspectionStatus(record.status, t)} />
             {record.submitted_at && (
               <Field label={t('approvalUI.submittedAt')} value={dateTime(record.submitted_at)} />
             )}

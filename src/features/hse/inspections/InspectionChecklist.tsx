@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Checklist, InspectionResultValue } from '../../../domain/hse';
 import type { AnswerMap, CommentMap } from './inspectionModel';
+import { resultLabel } from './inspectionPresentation';
 
 const choices: InspectionResultValue[] = ['OK', 'Faulty', 'N/A'];
 
@@ -9,6 +10,7 @@ export function InspectionChecklist({
   answers,
   comments,
   editable,
+  disabled = false,
   onAnswer,
   onComment,
 }: {
@@ -16,6 +18,7 @@ export function InspectionChecklist({
   answers: AnswerMap;
   comments: CommentMap;
   editable: boolean;
+  disabled?: boolean;
   onAnswer?(itemId: string, result: InspectionResultValue): void;
   onComment?(sectionId: string, value: string): void;
 }) {
@@ -36,7 +39,10 @@ export function InspectionChecklist({
               <div>
                 <h2 id={`inspection-section-${section.id}`}>{name}</h2>
                 <small>
-                  {completed} / {section.items.length} {t('inspectionUI.completed')}
+                  <bdi dir="ltr">
+                    {completed} / {section.items.length}
+                  </bdi>{' '}
+                  {t('inspectionUI.completed')}
                 </small>
               </div>
             </div>
@@ -44,6 +50,7 @@ export function InspectionChecklist({
               {section.items.map((item, itemIndex) => (
                 <fieldset
                   key={item.id}
+                  disabled={disabled}
                   id={`inspection-item-${item.id}`}
                   className={`inspection-checkpoint ${answers[item.id] === 'Faulty' ? 'inspection-checkpoint-faulty' : ''}`}
                 >
@@ -69,7 +76,7 @@ export function InspectionChecklist({
                             checked={answers[item.id] === choice}
                             onChange={() => onAnswer?.(item.id, choice)}
                           />
-                          {choice}
+                          {resultLabel(choice, t)}
                         </label>
                       ))}
                     </div>
@@ -77,7 +84,7 @@ export function InspectionChecklist({
                     <span
                       className={`inspection-result inspection-result-${answers[item.id]?.replace('/', '') ?? 'unanswered'}`}
                     >
-                      {answers[item.id] ?? t('inspectionUI.unanswered')}
+                      {resultLabel(answers[item.id], t)}
                     </span>
                   )}
                 </fieldset>
@@ -85,16 +92,22 @@ export function InspectionChecklist({
               {section.items.length === 0 && <p>{t('checklistUI.emptySection')}</p>}
             </div>
             <div className="inspection-comment">
-              <label htmlFor={`comment-${section.id}`}>{t('inspectionUI.comments')}</label>
+              {editable ? (
+                <label htmlFor={`comment-${section.id}`}>{t('inspectionUI.comments')}</label>
+              ) : (
+                <strong>{t('inspectionUI.comments')}</strong>
+              )}
               {editable ? (
                 <textarea
                   id={`comment-${section.id}`}
                   rows={3}
+                  disabled={disabled}
+                  dir="auto"
                   value={comments[section.id] ?? ''}
                   onChange={(event) => onComment?.(section.id, event.target.value)}
                 />
               ) : (
-                <p id={`comment-${section.id}`}>
+                <p id={`comment-${section.id}`} dir="auto">
                   {comments[section.id] || t('inspectionUI.noComments')}
                 </p>
               )}

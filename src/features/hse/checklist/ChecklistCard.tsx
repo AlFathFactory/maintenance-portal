@@ -2,7 +2,13 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { HSEChecklistLibraryItem } from '../../../domain/hseChecklist';
 
-export function ChecklistCard({ checklist }: { checklist: HSEChecklistLibraryItem }) {
+export function ChecklistCard({
+  checklist,
+  libraryState,
+}: {
+  checklist: HSEChecklistLibraryItem;
+  libraryState?: { search: string; active: string; page: number };
+}) {
   const { t, i18n } = useTranslation();
   const arabic = i18n.resolvedLanguage === 'ar';
   const name =
@@ -16,18 +22,20 @@ export function ChecklistCard({ checklist }: { checklist: HSEChecklistLibraryIte
   return (
     <article className="checklist-card" aria-labelledby={`checklist-${checklist.template_id}`}>
       <div className="checklist-card-heading">
-        <span className="checklist-card-code" dir="auto">
-          {checklist.code}
-        </span>
+        <h2 id={`checklist-${checklist.template_id}`} dir="auto">
+          {name}
+        </h2>
         <span
           className={`checklist-badge checklist-badge-${checklist.is_active ? 'published' : 'archived'}`}
         >
           {t(checklist.is_active ? 'checklistLibrary.active' : 'checklistLibrary.inactive')}
         </span>
       </div>
-      <h2 id={`checklist-${checklist.template_id}`} dir="auto">
-        {name}
-      </h2>
+      {name !== checklist.code && (
+        <span className="checklist-card-code" dir="auto">
+          {checklist.code}
+        </span>
+      )}
       {description && (
         <p className="checklist-card-description" dir="auto">
           {description}
@@ -46,11 +54,13 @@ export function ChecklistCard({ checklist }: { checklist: HSEChecklistLibraryIte
             {t('checklistLibrary.draftVersion', { version: checklist.draft_version })}
           </span>
         )}
-        {checklist.latest_version !== null && (
-          <span className="checklist-library-hint">
-            {t('checklistLibrary.latestVersion', { version: checklist.latest_version })}
-          </span>
-        )}
+        {checklist.latest_version !== null &&
+          checklist.latest_version !== checklist.published_version &&
+          checklist.latest_version !== checklist.draft_version && (
+            <span className="checklist-library-hint">
+              {t('checklistLibrary.latestVersion', { version: checklist.latest_version })}
+            </span>
+          )}
       </div>
       <dl className="checklist-card-counts">
         <div>
@@ -69,7 +79,11 @@ export function ChecklistCard({ checklist }: { checklist: HSEChecklistLibraryIte
             ? t('checklistLibrary.draftCounts')
             : null}
       </small>
-      <Link className="checklist-view-link" to={`/hse/checklist/${checklist.template_id}`}>
+      <Link
+        state={libraryState ? { library: libraryState } : null}
+        className="checklist-view-link"
+        to={`/hse/checklist/${checklist.template_id}`}
+      >
         {t('checklistDetails.view')}
       </Link>
     </article>

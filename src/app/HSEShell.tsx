@@ -65,7 +65,7 @@ export function HSEShell() {
       return;
     }
     previousPath.current = location.pathname;
-    mainRef.current?.focus();
+    if (!document.activeElement?.closest('[role="dialog"]')) mainRef.current?.focus();
   }, [location.pathname, menuOpen]);
 
   function closeMenu() {

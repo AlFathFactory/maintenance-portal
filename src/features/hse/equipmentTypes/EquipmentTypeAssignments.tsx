@@ -248,22 +248,24 @@ export function EquipmentTypeAssignments({
       aria-labelledby="assignment-title"
       aria-busy={pending}
     >
-      <h3 id="assignment-title" tabIndex={-1} ref={heading}>
-        {t('checklistAssignments.title')}
-      </h3>
-      {canManage ? (
-        <button
-          type="button"
-          ref={assignButton}
-          className="checklist-primary"
-          disabled={locked || confirmation !== null || !equipmentType.is_active || !ready}
-          onClick={onAssign}
-        >
-          {t('checklistAssignmentCreate.title')}
-        </button>
-      ) : (
-        <p className="checklist-library-hint">{t('checklistAssignments.readOnly')}</p>
-      )}
+      <div className="equipment-assignment-heading">
+        <h3 id="assignment-title" tabIndex={-1} ref={heading}>
+          {t('checklistAssignments.title')}
+        </h3>
+        {canManage ? (
+          <button
+            type="button"
+            ref={assignButton}
+            className="checklist-primary"
+            disabled={locked || confirmation !== null || !equipmentType.is_active || !ready}
+            onClick={onAssign}
+          >
+            {t('checklistAssignmentCreate.title')}
+          </button>
+        ) : (
+          <p className="checklist-library-hint">{t('checklistAssignments.readOnly')}</p>
+        )}
+      </div>
       <p className="checklist-library-hint">{t('checklistAssignments.policy')}</p>
       {!equipmentType.is_active && <p role="status">{t('checklistAssignments.inactiveType')}</p>}
       {pending && <p role="status">{t('common.saving')}</p>}
@@ -288,7 +290,12 @@ export function EquipmentTypeAssignments({
               retry={pending ? undefined : () => void retry()}
             />
           )}
-          {!displayRows.length && <p>{t('checklistAssignments.empty')}</p>}
+          {!displayRows.length && (
+            <p role="status">
+              {t('checklistAssignments.empty')}{' '}
+              {canManage && equipmentType.is_active && t('checklistAssignments.emptyHint')}
+            </p>
+          )}
           {createdTemplateId && created.isError && (
             <ErrorMessage
               error={assignmentError(created.error, t)}
@@ -416,7 +423,11 @@ function AssignmentRow({
         eligible.checklist_code
       : t('checklistAssignments.unavailable');
   return (
-    <article className="equipment-assignment" aria-label={name}>
+    <article
+      className="equipment-assignment"
+      data-default={assignment.is_default || undefined}
+      aria-label={name}
+    >
       <h4 dir="auto">
         {record && !disabled && !template.isFetching ? (
           <Link className="equipment-assignment-link" to={`/hse/checklist/${record.id}`}>
@@ -449,10 +460,12 @@ function AssignmentRow({
           )}
         </span>
         {assignment.is_default && (
-          <span className="checklist-badge checklist-badge-published">
+          <span className="checklist-badge equipment-default">
             {t('checklistAssignments.default')}
           </span>
         )}
+      </div>
+      <div className="equipment-template-status">
         {record && (
           <span className="checklist-library-hint">
             {t(
@@ -462,10 +475,12 @@ function AssignmentRow({
             )}
           </span>
         )}
+        {eligible && (
+          <span>
+            {t('checklistAssignments.currentPublished', { version: eligible.version_number })}
+          </span>
+        )}
       </div>
-      {eligible && (
-        <p>{t('checklistAssignments.currentPublished', { version: eligible.version_number })}</p>
-      )}
       {canManage && validId && !isHSEAccessError(template.error) && (
         <div className="equipment-type-actions">
           {assignment.is_active && !assignment.is_default && eligible && canDefault && (

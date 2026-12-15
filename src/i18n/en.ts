@@ -232,6 +232,14 @@ export const en = {
     checklistDescription: 'Browse checklist templates, versions and content summaries.',
   },
   inspectionUI: {
+    dateAndChecklist: 'Date and checklist',
+    ok: 'OK',
+    faulty: 'Faulty',
+    notApplicable: 'N/A',
+    firstUnanswered: 'Go to first unanswered point',
+    saveToSign: 'Save your changes before signing.',
+    readyToSign: 'All results saved. Review the inspection and sign when ready.',
+    pendingReview: 'Submitted for engineer approval. Inspection results are read-only.',
     title: 'Chain inspections',
     intro: 'Record and review inspections for individual physical chains.',
     new: 'New inspection',
@@ -485,6 +493,7 @@ export const en = {
       'CSV exports include the visible filtered page or the available period summary, as labeled. They do not silently export all matching pages.',
   },
   checklistLibrary: {
+    searchHelp: 'Try part of a name or code, or clear the filters.',
     title: 'Checklist Library',
     intro: 'Manage inspection checklists, versions and equipment associations.',
     search: 'Search Checklists',
@@ -584,6 +593,7 @@ export const en = {
       'The newly assigned checklist is shown first, followed by the current assignments page.',
   },
   checklistAssignments: {
+    emptyHint: 'Choose Assign Checklist to link a published checklist.',
     title: 'Assigned Checklists',
     readOnly: 'Checklist assignments are read-only for Supervisors.',
     policy:
@@ -616,6 +626,8 @@ export const en = {
     pages: 'Checklist assignment pages',
   },
   equipmentTypes: {
+    englishDescription: 'English description',
+    arabicDescription: 'Arabic description',
     title: 'Equipment Types',
     intro: 'Manage equipment categories used to configure HSE checklists.',
     add: 'Add Equipment Type',
@@ -700,6 +712,8 @@ export const en = {
       'This action is unavailable in the current checklist state. Review the refreshed version and try again.',
   },
   checklistEditor: {
+    edit: 'Edit',
+    delete: 'Delete',
     intro: 'Edit sections and inspection points in this Draft.',
     keyHint: 'Use 1–80 lowercase English letters, digits or underscores, starting with a letter.',
     checkpointArabic: 'Inspection point text (Arabic, optional)',
@@ -726,6 +740,7 @@ export const en = {
     checkpoints: 'Inspection points',
     sectionCount: '{{count}} sections',
     checkpointCount: '{{count}} inspection points',
+    itemCount_one: '{{count}} inspection point',
     itemCount: '{{count}} inspection points',
     loading: 'Loading checklist…',
     refreshing: 'Updating checklist…',

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { isUUID } from '../../../services/hse/validation';
 import { HSEError } from '../../../services/hse/errors';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
@@ -25,11 +25,12 @@ import './checklist.css';
 
 export function ChecklistDetailsPage() {
   const { t } = useTranslation();
+  const { state } = useLocation();
   const { templateId = '' } = useParams();
   const { user, hseRole, loading } = useAuth();
   return (
     <section className="hse-page checklist-page checklist-details">
-      <Link className="checklist-back-link" to="/hse/checklist">
+      <Link state={state} className="checklist-back-link" to="/hse/checklist">
         {t('checklistDetails.back')}
       </Link>
       {loading ? (
@@ -51,6 +52,7 @@ export function ChecklistDetailsPage() {
 function ChecklistDetailsView({ templateId }: { templateId: string }) {
   const { t, i18n } = useTranslation();
   const { hseRole } = useAuth();
+  const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const [lifecyclePending, setLifecyclePending] = useState(false);
   const [reorderPending, setReorderPending] = useState(false);
@@ -86,7 +88,7 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
     const next = new URLSearchParams(params);
     if (id) next.set('versionId', id);
     else next.delete('versionId');
-    if (next.toString() !== params.toString()) setParams(next);
+    if (next.toString() !== params.toString()) setParams(next, { state });
   }
 
   const denied = [templateQuery, versionsQuery, detailsQuery].find(
@@ -138,7 +140,6 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
   return (
     <>
       <div className="hse-page-heading">
-        <span className="hse-page-kicker">{t('hse.title')}</span>
         <h1 dir="auto">{name}</h1>
         <p className="checklist-details-code" dir="auto">
           {template.code}
@@ -150,7 +151,9 @@ function ChecklistDetailsView({ templateId }: { templateId: string }) {
           {t(template.is_active ? 'checklistLibrary.active' : 'checklistLibrary.inactive')}
         </span>
       </div>
-      {!editable && <p className="checklist-readonly">{t('checklistDetails.readOnly')}</p>}
+      {matchingDetails && !detailsQuery.isError && !editable && (
+        <p className="checklist-readonly">{t('checklistDetails.readOnly')}</p>
+      )}
       {(templateQuery.isFetching || versionsQuery.isFetching || detailsQuery.isFetching) &&
         !templateQuery.isPending &&
         !versionsQuery.isPending &&

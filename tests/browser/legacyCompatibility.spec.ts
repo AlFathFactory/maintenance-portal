@@ -174,6 +174,69 @@ async function confirmAction(page: Page, name: string) {
   await expect(dialog).toHaveCount(0);
 }
 
+for (const width of [375, 768, 1366]) {
+  test(`inspection guidance, focus and saved results at ${width}px`, async ({ page }, testInfo) => {
+    const { attach, writes } = chainFixture();
+    await mockSession(page, inspector);
+    await attach(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/#/hse/inspections/new?chainId=' + chainId);
+    await page.getByRole('button', { name: 'Create Draft' }).click();
+    const sign = page.getByRole('button', { name: 'Sign as inspector', exact: true });
+    await expect(sign).toBeDisabled();
+    await expect(page.getByLabel('Inspection date')).toBeVisible();
+    for (const locale of ['EN', 'AR']) {
+      const ar = locale === 'AR';
+      await page.getByRole('button', { name: locale, exact: true }).click();
+      await expect(
+        page.getByRole('progressbar', { name: ar ? /الفحص/ : /Inspection progress/ }),
+      ).toHaveAttribute('value', '0');
+      const jump = page.getByRole('button', {
+        name: ar ? 'انتقل إلى أول نقطة بلا نتيجة' : 'Go to first unanswered point',
+      });
+      if (width < 900) await expect(page.locator('.hse-sidebar')).toBeHidden();
+      await jump.press('Enter');
+      const ok = page.getByRole('radio', { name: ar ? 'سليم' : 'OK' });
+      await expect(ok).toBeFocused();
+      await expect(ok).not.toBeChecked();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await page.screenshot({
+        animations: 'disabled',
+        style: '.toast {visibility:hidden}',
+        path: testInfo.outputPath(`inspection-${locale}-${width}.png`),
+      });
+    }
+    await page.getByRole('radio', { name: 'معيب' }).check();
+    await expect(page.locator('.inspection-next')).toContainText('احفظ التغييرات');
+    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await expect(sign).toBeDisabled();
+    await expect(page.getByRole('radio', { name: 'Faulty' })).toBeChecked();
+    await page.getByRole('button', { name: 'Save Draft' }).click();
+    await expect(sign).toBeEnabled();
+    await expect(page.locator('.inspection-next')).toContainText('All results saved');
+    expect(
+      writes.filter(
+        ([, body]) =>
+          typeof body === 'object' && body && 'result' in body && body.result === 'Faulty',
+      ),
+    ).toHaveLength(1);
+    await page.route(`${api}/rest/v1/hse_inspection_signatures*`, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 403, json: { code: '42501', message: 'permission denied' } })
+        : route.fallback(),
+    );
+    await sign.click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('checkbox').check();
+    await dialog.getByRole('button', { name: 'Sign as inspector' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('permission');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(sign).toBeFocused();
+  });
+}
+
 test('Chain inspection and approval survive independent generic V1 publication', async ({
   page,
   context,
@@ -200,6 +263,9 @@ test('Chain inspection and approval survive independent generic V1 publication',
   await page.getByRole('button', { name: 'Save Draft' }).click();
   await confirmAction(page, 'Sign as inspector');
   await confirmAction(page, 'Submit for approval');
+  await expect(
+    page.getByText('Submitted for engineer approval. Inspection results are read-only.'),
+  ).toBeVisible();
   await expect(page.locator('.inspection-record-heading .inspection-badge')).toHaveText(
     'Pending approval',
   );

@@ -1,7 +1,6 @@
 import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HSEChecklistVersion } from '../../../domain/hseChecklist';
-import { checklistDate } from './checklistModel';
 
 export function ChecklistVersionPanel({
   versions,
@@ -16,7 +15,7 @@ export function ChecklistVersionPanel({
   disabled?: boolean;
   selectRef?: Ref<HTMLSelectElement>;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   return (
     <div className="checklist-version-panel checklist-details-versions">
       <label className="checklist-version-select">
@@ -38,38 +37,31 @@ export function ChecklistVersionPanel({
           ))}
         </select>
       </label>
-      <div
-        className="checklist-version-links"
-        role="group"
-        aria-label={t('checklistDetails.versions')}
-      >
-        {versions.map((version) => (
-          <button
-            key={version.id}
-            type="button"
-            disabled={disabled}
-            className={selectedId === version.id ? 'selected' : ''}
-            aria-pressed={selectedId === version.id}
-            onClick={() => onSelect(version.id)}
-          >
-            <strong>
-              {t('checklistUI.version')} {version.version_number}
-            </strong>
-            <span className={`checklist-badge checklist-badge-${version.state}`}>
-              {t(`checklistUI.${version.state}`)}
-            </span>
-            <span>
-              {t('checklistUI.created')}: {checklistDate(version.created_at, i18n.language, t)}
-            </span>
-            {version.published_at && (
-              <span>
-                {t('checklistUI.publishedOn')}:{' '}
-                {checklistDate(version.published_at, i18n.language, t)}
+      {versions.length > 1 && versions.length <= 4 && (
+        <div
+          className="checklist-version-links"
+          role="group"
+          aria-label={t('checklistDetails.versions')}
+        >
+          {versions.map((version) => (
+            <button
+              key={version.id}
+              type="button"
+              disabled={disabled}
+              className={selectedId === version.id ? 'selected' : ''}
+              aria-pressed={selectedId === version.id}
+              onClick={() => onSelect(version.id)}
+            >
+              <strong>
+                {t('checklistUI.version')} {version.version_number}
+              </strong>
+              <span className={`checklist-badge checklist-badge-${version.state}`}>
+                {t(`checklistUI.${version.state}`)}
               </span>
-            )}
-          </button>
-        ))}
-      </div>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

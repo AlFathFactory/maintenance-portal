@@ -17,10 +17,15 @@
   color: #a64545;
   border-color: #d9bbbb;
 }
+.equipment-type-actions .equipment-view {
+  color: #07685e;
+  background: #ecf8f4;
+}
 .equipment-type-details {
   display: grid;
-  gap: 16px;
-  margin: 20px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 12px 0;
 }
 .equipment-type-details dt {
   color: #58777b;
@@ -61,6 +66,36 @@
   border: 1px solid #d9e5e4;
   border-radius: 8px;
   min-width: 0;
+}
+.equipment-assignment-heading,
+.equipment-template-status {
+  display: flex;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.equipment-assignment-heading {
+  justify-content: space-between;
+}
+.equipment-assignment-heading h3 {
+  margin: 0;
+}
+.equipment-assignment[data-default] {
+  border-inline-start: 4px solid #0b8577;
+  background: #f5fbfa;
+}
+.equipment-assignment .equipment-default {
+  background: #086b53;
+  color: white;
+  font-weight: 800;
+}
+.equipment-template-status {
+  margin-block: 8px;
+  font-size: 13px;
+  color: #355c60;
+}
+.equipment-assignment .checklist-card-code {
+  margin: 0 0 8px;
 }
 .equipment-assignment h4,
 .equipment-assignment-confirm h4 {

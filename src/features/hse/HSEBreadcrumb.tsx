@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { ChainInspection } from '../../domain/hse';
 import { formatDate } from '../../shared/date';
 import { isUUID } from '../../services/hse/validation';
@@ -42,6 +42,7 @@ export function HSEBreadcrumb({
   home?: boolean;
 }) {
   const { t } = useTranslation();
+  const { state } = useLocation();
   return (
     <nav className="hse-breadcrumb" aria-label={t('hse.breadcrumb')}>
       {!home && !disabled ? (
@@ -57,7 +58,9 @@ export function HSEBreadcrumb({
               {t(page.labelKey)}
             </button>
           ) : (
-            <Link to={page.to}>{t(page.labelKey)}</Link>
+            <Link to={page.to} state={page.id === 'checklist' ? state : null}>
+              {t(page.labelKey)}
+            </Link>
           )}
           <span aria-hidden="true">/</span>
         </>

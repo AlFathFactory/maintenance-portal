@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useBlocker } from 'react-router-dom';
+import { useBlocker, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth/AuthProvider';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
@@ -24,8 +24,14 @@ function EquipmentTypesView() {
   const { t, i18n } = useTranslation();
   const { hseRole } = useAuth();
   const toast = useToast();
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('all');
+  const { state, pathname, search: query } = useLocation();
+  const navigate = useNavigate();
+  const view = state?.equipmentView;
+  const [search, setSearch] = useState<string>(typeof view?.search === 'string' ? view.search : '');
+  const [status, setStatus] = useState<string>(
+    view?.status === 'active' || view?.status === 'inactive' ? view.status : 'all',
+  );
+  const restoreId = useRef<string | null>(typeof view?.id === 'string' ? view.id : null);
   const [target, setTarget] = useState<EquipmentTypeTarget | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -54,10 +60,28 @@ function EquipmentTypesView() {
     };
   }, []);
   useEffect(() => {
-    if (!canManage) setTarget((current) => (current?.mode === 'view' ? current : null));
-  }, [canManage]);
+    if (denied) setTarget(null);
+    else if (!canManage) setTarget((current) => (current?.mode === 'view' ? current : null));
+  }, [canManage, denied]);
   const ready = !list.isError && list.data !== undefined;
   const rows = ready ? filterEquipmentTypes(list.data, search) : [];
+  // Validate the history entry once. Later list changes must leave an open
+  // dialog mounted so its own query can explain stale or missing records.
+  useEffect(() => {
+    if (!restoreId.current || !ready) return;
+    const record = list.data.find((row) => row.type_id === restoreId.current);
+    restoreId.current = null;
+    if (record) setTarget({ mode: 'view', id: record.type_id });
+  }, [list.data, ready]);
+
+  function showDetails(id?: string) {
+    setTarget(id ? { mode: 'view', id } : null);
+    void navigate(
+      { pathname, search: query },
+      { replace: true, state: id ? { equipmentView: { id, search, status } } : null },
+    );
+  }
+
   function clearFilters() {
     setSearch('');
     setStatus('all');
@@ -137,13 +161,15 @@ function EquipmentTypesView() {
             <option value="inactive">{t('checklistLibrary.inactive')}</option>
           </select>
         </label>
-        <button
-          type="button"
-          disabled={pending || (!search && status === 'all')}
-          onClick={clearFilters}
-        >
-          {t('checklistLibrary.clearFilters')}
-        </button>
+        {!(ready && rows.length === 0 && (search || status !== 'all')) && (
+          <button
+            type="button"
+            disabled={pending || (!search && status === 'all')}
+            onClick={clearFilters}
+          >
+            {t('checklistLibrary.clearFilters')}
+          </button>
+        )}
       </div>
       {error !== null && (
         <ErrorMessage
@@ -168,7 +194,7 @@ function EquipmentTypesView() {
             </p>
           )}
           {rows.length === 0 ? (
-            <div className="checklist-empty">
+            <div className="checklist-empty" role="status">
               <p>
                 {t(
                   search.trim() || status !== 'all'
@@ -176,6 +202,9 @@ function EquipmentTypesView() {
                     : 'equipmentTypes.empty',
                 )}
               </p>
+              {(search.trim() || status !== 'all') && (
+                <p className="checklist-library-hint">{t('checklistLibrary.searchHelp')}</p>
+              )}
               {(search || status !== 'all') && (
                 <button type="button" onClick={clearFilters}>
                   {t('checklistLibrary.clearFilters')}
@@ -194,18 +223,20 @@ function EquipmentTypesView() {
                     aria-labelledby={`equipment-type-${row.type_id}`}
                   >
                     <div className="checklist-card-heading">
-                      <span className="checklist-card-code" dir="ltr">
-                        {row.code}
-                      </span>
+                      <h2 id={`equipment-type-${row.type_id}`} dir="auto">
+                        {name}
+                      </h2>
                       <span
                         className={`checklist-badge checklist-badge-${row.is_active ? 'published' : 'archived'}`}
                       >
                         {t(row.is_active ? 'checklistLibrary.active' : 'checklistLibrary.inactive')}
                       </span>
                     </div>
-                    <h2 id={`equipment-type-${row.type_id}`} dir="auto">
-                      {name}
-                    </h2>
+                    {name !== row.code && (
+                      <span className="checklist-card-code" dir="ltr">
+                        {row.code}
+                      </span>
+                    )}
                     {otherName && otherName !== name && (
                       <p className="equipment-type-secondary-name" dir="auto">
                         {otherName}
@@ -215,7 +246,8 @@ function EquipmentTypesView() {
                       <button
                         type="button"
                         disabled={pending}
-                        onClick={() => setTarget({ mode: 'view', id: row.type_id })}
+                        className="equipment-view"
+                        onClick={() => showDetails(row.type_id)}
                       >
                         {t('equipmentTypes.view')}
                       </button>
@@ -254,12 +286,14 @@ function EquipmentTypesView() {
           )}
         </>
       )}
-      {target && (target.mode === 'view' || canManage) && (
+      {!denied && target && (target.mode === 'view' || canManage) && (
         <EquipmentTypeDialog
           key={target.mode === 'create' ? 'create' : `${target.mode}-${target.id}`}
           target={target}
           onClose={() => {
-            if (!busy.current) setTarget(null);
+            if (busy.current) return;
+            if (target.mode === 'view') showDetails();
+            else setTarget(null);
           }}
           onPendingChange={changePending}
           fallbackFocusRef={heading}

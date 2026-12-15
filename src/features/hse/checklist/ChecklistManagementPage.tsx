@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
 import { HSEError } from '../../../services/hse/errors';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
@@ -25,19 +25,32 @@ export function ChecklistManagementPage() {
     result: HSEChecklistCreateResult;
     input: HSEChecklistCreateInput;
   } | null>(null);
-  const [searchInput, setSearchInput] = useState('');
-  const [selection, setSelection] = useState({ search: '', active: '', page: 1 });
-  const { search, active, page } = selection;
+  const { state, pathname, search: query } = useLocation();
+  const navigate = useNavigate();
+  const saved = state?.library;
+  const search: string = typeof saved?.search === 'string' ? saved.search : '';
+  const active: string =
+    saved?.active === 'active' || saved?.active === 'inactive' ? saved.active : '';
+  const page: number =
+    Number.isInteger(saved?.page) && saved.page > 0 && saved.page <= maxPage ? saved.page : 1;
+  const [searchInput, setSearchInput] = useState<string>(search);
+
+  // Keep filters on this history entry without adding a Back step per change.
+  const setSelection = useCallback(
+    (library: { search: string; active: string; page: number }) => {
+      void navigate({ pathname, search: query }, { replace: true, state: { library } });
+    },
+    [navigate, pathname, query],
+  );
 
   useEffect(() => {
+    const nextSearch = searchInput.trim();
+    if (nextSearch === search) return;
     const timer = window.setTimeout(() => {
-      const nextSearch = searchInput.trim();
-      setSelection((current) =>
-        current.search === nextSearch ? current : { ...current, search: nextSearch, page: 1 },
-      );
+      setSelection({ active, search: nextSearch, page: 1 });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, search, active, setSelection]);
 
   const filter = useMemo(
     () => ({
@@ -60,9 +73,9 @@ export function ChecklistManagementPage() {
   // Empty later pages carry no total_count. Re-query page one before showing totals.
   useEffect(() => {
     if (recovering && !list.isFetching) {
-      setSelection((current) => ({ ...current, page: 1 }));
+      setSelection({ search, active, page: 1 });
     }
-  }, [recovering, list.isFetching]);
+  }, [recovering, list.isFetching, search, active, setSelection]);
 
   const ready = !searching && !recovering && !list.isError && list.data !== undefined;
   const total = list.data?.[0]?.total_count ?? 0;
@@ -128,9 +141,11 @@ export function ChecklistManagementPage() {
             <option value="inactive">{t('checklistLibrary.inactive')}</option>
           </select>
         </label>
-        <button type="button" disabled={!searchInput && !active} onClick={clearFilters}>
-          {t('checklistLibrary.clearFilters')}
-        </button>
+        {!(ready && filtered && list.data.length === 0) && (
+          <button type="button" disabled={!searchInput && !active} onClick={clearFilters}>
+            {t('checklistLibrary.clearFilters')}
+          </button>
+        )}
       </div>
       <div aria-busy={list.isFetching || searching || recovering}>
         {(list.isPending || searching || recovering) && (
@@ -151,8 +166,11 @@ export function ChecklistManagementPage() {
               {list.isFetching && <span>{t('checklistLibrary.refreshing')}</span>}
             </div>
             {list.data.length === 0 ? (
-              <div className="checklist-empty">
+              <div className="checklist-empty" role="status">
                 <p>{t(filtered ? 'checklistLibrary.noResults' : 'checklistLibrary.empty')}</p>
+                {filtered && (
+                  <p className="checklist-library-hint">{t('checklistLibrary.searchHelp')}</p>
+                )}
                 {filtered && (
                   <button type="button" onClick={clearFilters}>
                     {t('checklistLibrary.clearFilters')}
@@ -163,7 +181,11 @@ export function ChecklistManagementPage() {
               <>
                 <div className="checklist-library-grid">
                   {list.data.map((checklist) => (
-                    <ChecklistCard key={checklist.template_id} checklist={checklist} />
+                    <ChecklistCard
+                      libraryState={{ search, active, page }}
+                      key={checklist.template_id}
+                      checklist={checklist}
+                    />
                   ))}
                 </div>
               </>
@@ -176,14 +198,14 @@ export function ChecklistManagementPage() {
               <button
                 type="button"
                 disabled={page <= 1 || list.isFetching}
-                onClick={() => setSelection((current) => ({ ...current, page: current.page - 1 }))}
+                onClick={() => setSelection({ search, active, page: page - 1 })}
               >
                 {t('checklistLibrary.previous')}
               </button>
               <button
                 type="button"
                 disabled={page >= pages || page >= maxPage || list.isFetching}
-                onClick={() => setSelection((current) => ({ ...current, page: current.page + 1 }))}
+                onClick={() => setSelection({ search, active, page: page + 1 })}
               >
                 {t('checklistLibrary.next')}
               </button>

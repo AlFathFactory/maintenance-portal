@@ -49,6 +49,8 @@ for (const role of ['engineer', 'supervisor']) {
     page,
   }) => {
     await page.goto(`/?role=${role}#/hse/equipment-types`);
+    await page.getByRole('searchbox').fill('lifting');
+    await page.getByRole('combobox').selectOption('active');
     const equipment = page.getByRole('article').filter({ hasText: 'lifting_beam' });
     await equipment.getByRole('button', { name: 'View Details' }).click();
     const dialog = page.getByRole('dialog');
@@ -70,6 +72,11 @@ for (const role of ['engineer', 'supervisor']) {
     await expect(page.getByRole('main')).toBeFocused();
     await page.goBack();
     await expect(equipment).toBeVisible();
+    await expect(link).toBeVisible();
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await expect(assignment(page)).toHaveAttribute('data-default', 'true');
+    await expect(page.getByRole('searchbox')).toHaveValue('lifting');
+    await expect(page.getByRole('combobox')).toHaveValue('active');
     await page.goForward();
     await expect(page.locator('.hse-breadcrumb [aria-current]')).toHaveText('Routine Inspection');
     await page.getByRole('link', { name: 'Back to Checklist Library' }).click();
@@ -77,6 +84,21 @@ for (const role of ['engineer', 'supervisor']) {
     expect(await writes(page)).toEqual([]);
   });
 }
+
+test('equipment details restore on reload and stay dismissed on later visits', async ({ page }) => {
+  await open(page);
+  await page.reload();
+  await expect(assignment(page).getByRole('link')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('article').first()).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto('/?role=engineer#/hse/equipment-types');
+  await expect(page.getByRole('article').first()).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await writes(page)).toEqual([]);
+});
 
 test('unverified assignment names stay plain text when template lookup fails', async ({ page }) => {
   await open(page);

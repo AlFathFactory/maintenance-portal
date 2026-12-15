@@ -53,6 +53,14 @@ for (const width of [375, 768, 1366]) {
       await expect(page).toHaveURL(url);
       await expect(page.getByRole('combobox')).toHaveValue(draftId);
       await expect(current).toHaveText(name);
+      if (width === 375) {
+        await expect(page.locator('.checklist-version-links')).toBeHidden();
+        await expect(page.locator('.checklist-toolbar .checklist-primary').last()).toBeInViewport();
+      } else {
+        await expect(page.locator('.checklist-version-links [aria-pressed=true]')).toContainText(
+          arabic ? 'مسودة' : 'Draft',
+        );
+      }
       await expect(page).toHaveTitle(new RegExp(name));
       await expect(trail).not.toContainText(templateId);
       await expect(trail).not.toContainText(draftId);

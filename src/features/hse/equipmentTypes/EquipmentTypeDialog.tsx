@@ -172,7 +172,11 @@ export function EquipmentTypeDialog({
           <dl className="equipment-type-details">
             {equipmentTypeFields.map((field) => (
               <div key={field}>
-                <dt>{t(`equipmentTypes.${field}`)}</dt>
+                <dt>
+                  {t(
+                    `equipmentTypes.${field === 'description_en' ? 'englishDescription' : field === 'description_ar' ? 'arabicDescription' : field}`,
+                  )}
+                </dt>
                 <dd dir="auto">{record[field] || t('common.notRecorded')}</dd>
               </div>
             ))}

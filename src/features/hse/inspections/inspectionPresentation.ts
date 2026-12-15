@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { InspectionStatus } from '../../../domain/hse';
+import type { InspectionResultValue, InspectionStatus } from '../../../domain/hse';
 import { HSEError } from '../../../services/hse/errors';
 
 export const inspectionPageSize = 20;
@@ -16,6 +16,12 @@ export function inspectionNewPath(chainId?: string): string {
   return chainId
     ? `/hse/inspections/new?chainId=${encodeURIComponent(chainId)}`
     : '/hse/inspections/new';
+}
+export function resultLabel(value: InspectionResultValue | undefined, t: TFunction): string {
+  if (value === 'OK') return t('inspectionUI.ok');
+  if (value === 'Faulty') return t('inspectionUI.faulty');
+  if (value === 'N/A') return t('inspectionUI.notApplicable');
+  return t('inspectionUI.unanswered');
 }
 export function inspectionStatus(status: InspectionStatus, t: TFunction): string {
   return t(`inspectionUI.${status}`);
