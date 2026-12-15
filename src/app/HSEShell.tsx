@@ -78,8 +78,8 @@ export function HSEShell() {
     try {
       await signOut();
       toast.show(t('shell.loggedOut'));
-    } catch (cause) {
-      toast.show(cause instanceof Error ? cause.message : t('shell.logoutFailed'));
+    } catch {
+      toast.show(t('shell.logoutFailed'));
     }
   }
 
@@ -192,7 +192,7 @@ export function HSEShell() {
         <main className="hse-main" tabIndex={-1} ref={mainRef}>
           {error && (
             <div className="error-banner" role="alert">
-              {t('shell.authCheckFailed')}: {error}
+              {t('shell.authCheckFailed')}
             </div>
           )}
           <HSERecordLabel.Provider value={setRecordLabel}>

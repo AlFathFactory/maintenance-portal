@@ -68,12 +68,14 @@ function fakeDatabase(rows = {}, role = 'hse_engineer') {
     },
     from(table) {
       calls.push({ table });
+      const filters = new Map();
       const query = {
         select(columns, options) {
           calls.push({ table, operation: 'select', columns, options });
           return this;
         },
         eq(column, value) {
+          filters.set(column, value);
           calls.push({ table, operation: 'eq', column, value });
           return this;
         },
@@ -129,6 +131,13 @@ function fakeDatabase(rows = {}, role = 'hse_engineer') {
           return this;
         },
         async maybeSingle() {
+          if (table === 'hse_chains' && Array.isArray(rows[table])) {
+            const matches = rows[table].filter((row) =>
+              Array.from(filters).every(([column, value]) => row[column] === value),
+            );
+            assert.ok(matches.length <= 1);
+            return { data: matches[0] ?? null, error: null };
+          }
           return {
             data: table === 'hse_members' ? { role, is_active: true } : (rows[table] ?? null),
             error: null,
@@ -440,6 +449,125 @@ test('replacement lookup batches predecessor UUIDs', async () => {
         call.operation === 'in' && call.column === 'replaces_chain_id' && call.value[0] === id,
     ),
   );
+});
+
+test('active chain create and edit keep server identity and apply the active record filter', async () => {
+  const fields = {
+    number_of_legs: 2,
+    working_load_limit_tons: 3.15,
+    length_m: 2.5,
+    start_working_date: '2026-10-01',
+  };
+  const record = { id, status: 'active', tag_no: 'CH-002', ...fields };
+  const { database, calls } = fakeDatabase({ hse_chains: record });
+  const repo = repository.createHSERepository(database);
+  const input = { tag_no: record.tag_no, ...fields };
+  assert.equal((await repo.createChain(input)).id, id);
+  assert.deepEqual(calls.find((call) => call.operation === 'insert').payload, {
+    ...input,
+    replaces_chain_id: null,
+  });
+  await repo.updateChain(id, { ...fields, length_m: 3 });
+  const edits = calls.filter((call) => call.table === 'hse_chains');
+  const write = edits.findIndex((call) => call.operation === 'update');
+  assert.deepEqual(edits[write].payload, { ...fields, length_m: 3 });
+  assert.deepEqual(
+    edits
+      .slice(write + 1)
+      .filter((call) => call.operation === 'eq')
+      .map((call) => [call.column, call.value]),
+    [
+      ['id', id],
+      ['status', 'active'],
+    ],
+  );
+});
+
+test('immediate replacement returns the new physical UUID from a single scrap transaction', async () => {
+  const nextId = '33333333-3333-4333-8333-333333333333';
+  const { database, calls } = fakeDatabase({
+    hse_chains: { id, status: 'active', start_working_date: '2025-01-01' },
+    rpc: nextId,
+  });
+  const replacement = {
+    number_of_legs: 4,
+    working_load_limit_tons: 5,
+    length_m: 3,
+    start_working_date: '2026-11-16',
+  };
+  const created = await repository
+    .createHSERepository(database)
+    .scrapChain({ chainId: id, scrappingDate: '2026-11-16', replacement });
+  assert.equal(created, nextId);
+  assert.deepEqual(
+    calls
+      .filter((call) => call.rpc)
+      .map((call) => [call.rpc, call.payload.p_chain_id, call.payload.p_create_replacement]),
+    [['hse_scrap_chain', id, true]],
+  );
+  assert.equal(
+    calls.some((call) => ['insert', 'update', 'delete'].includes(call.operation)),
+    false,
+  );
+});
+
+test('lineage preserves archived physical identities across a reused tag and rejects cycles', async () => {
+  const original = {
+    id: '33333333-3333-4333-8333-333333333333',
+    status: 'scrapped',
+    tag_no: 'CH-007',
+    replaces_chain_id: null,
+  };
+  const middle = { ...original, id, replaces_chain_id: original.id };
+  const current = {
+    ...middle,
+    id: '44444444-4444-4444-8444-444444444444',
+    status: 'active',
+    replaces_chain_id: id,
+  };
+  const { database, calls } = fakeDatabase({ hse_chains: [original, middle, current] });
+  const repo = repository.createHSERepository(database);
+  assert.deepEqual(await repo.getChainLineage(id), {
+    ancestors: [original],
+    chain: middle,
+    successors: [current],
+  });
+  assert.deepEqual((await repo.getChainLineage(current.id)).ancestors, [original, middle]);
+  original.replaces_chain_id = current.id;
+  await assert.rejects(repo.getChainLineage(current.id), { code: 'INVALID_LINEAGE' });
+  assert.equal(
+    calls.some((call) => ['insert', 'update', 'delete'].includes(call.operation)),
+    false,
+  );
+});
+
+test('only the owner can change the date of an unsigned inspection Draft without replacing the version', async () => {
+  const row = { id, status: 'draft', inspector_id: userId, template_version: 1 };
+  const input = { inspection_date: '2026-11-17' };
+  const { database, calls } = fakeDatabase({ hse_chain_inspections: row }, 'hse_supervisor');
+  await repository.createHSERepository(database).updateInspectionDraft(id, input);
+  assert.deepEqual(
+    calls.filter((call) => call.operation === 'update').map((call) => [call.table, call.payload]),
+    [['hse_chain_inspections', input]],
+  );
+  for (const [record, signature, code] of [
+    [{ ...row, inspector_id: id }, null, 'FORBIDDEN'],
+    [{ ...row, status: 'pending_approval' }, null, 'IMMUTABLE_RECORD'],
+    [row, { signer_role: 'inspector' }, 'IMMUTABLE_RECORD'],
+  ]) {
+    const denied = fakeDatabase(
+      { hse_chain_inspections: record, hse_inspection_signatures: signature },
+      'hse_supervisor',
+    );
+    await assert.rejects(
+      repository.createHSERepository(denied.database).updateInspectionDraft(id, input),
+      { code },
+    );
+    assert.equal(
+      denied.calls.some((call) => call.operation === 'update'),
+      false,
+    );
+  }
 });
 
 test('delayed replacement preserves predecessor UUID and reuses its tag', async () => {

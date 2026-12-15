@@ -50,6 +50,7 @@ export function EngineerReviewPage() {
       return null;
     }
     setUncertain(false);
+    setError((previous) => (previous === 'approvalUI.refreshRequired' ? null : previous));
     return result.data;
   }
 
@@ -62,6 +63,8 @@ export function EngineerReviewPage() {
     try {
       const current = await refresh();
       if (!current) {
+        setDialog(null);
+        setConfirmed(false);
         setError('approvalUI.refreshRequired');
         return;
       }
@@ -110,6 +113,8 @@ export function EngineerReviewPage() {
     try {
       const current = await refresh();
       if (!current) {
+        setDialog(null);
+        setConfirmed(false);
         setError('approvalUI.refreshRequired');
         return;
       }
@@ -200,7 +205,7 @@ export function EngineerReviewPage() {
                 }}
               />
             )}
-            {uncertain && (
+            {uncertain && error !== 'approvalUI.refreshRequired' && (
               <p className="inspection-integrity" role="alert">
                 {t('approvalUI.refreshRequired')}
               </p>

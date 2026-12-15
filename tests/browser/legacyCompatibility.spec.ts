@@ -164,8 +164,8 @@ test('Library hides creation on permission denial and restores it after a succes
   await expect(create).toBeVisible();
 });
 
-async function confirmAction(page: Page, name: string) {
-  await page.getByRole('button', { name, exact: true }).click();
+async function confirmAction(page: Page, name: string, trigger = name) {
+  await page.getByRole('button', { name: trigger, exact: true }).click();
   const dialog = page.getByRole('dialog');
   const confirm = dialog.getByRole('button', { name, exact: true });
   await expect(confirm).toBeDisabled();
@@ -393,4 +393,95 @@ test('HSE access grants no Maintenance admin rights and preserves the public QR 
   await expect(page.getByRole('heading', { name: 'Maintenance press' })).toBeVisible();
   await expect(page.getByText('Original service history')).toBeVisible();
   expect(requests).toEqual([{ p_token: token }]);
+});
+
+test('HSE account checks never render backend diagnostic text', async ({ page }) => {
+  await mockSession(page, inspector);
+  await chainFixture().attach(page);
+  await page.route(`${api}/rest/v1/maintenance_admins?*`, (route) =>
+    route.fulfill({ status: 403, json: { code: '42501', message: 'internal-admin-diagnostic' } }),
+  );
+  await page.goto('/#/hse/chains');
+  await expect(page.getByRole('link', { name: 'View details' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('Could not verify account access', {
+    timeout: 3000,
+  });
+  await expect(page.getByRole('link', { name: 'Add chain' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'AR', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText(/[\u0600-\u06ff]/);
+  await expect(page.getByRole('alert')).not.toContainText('internal-admin-diagnostic');
+});
+
+test('failed submission and approval require fresh confirmation and preserve signatures', async ({
+  page,
+  context,
+}) => {
+  const { attach, writes, unexpected } = chainFixture();
+  await mockSession(page, inspector);
+  await attach(page);
+  await page.goto('/#/hse/inspections/new?chainId=' + chainId);
+  await page.getByRole('button', { name: 'Create Draft' }).click();
+  await page.getByRole('radio', { name: 'OK', exact: true }).check();
+  await page.getByRole('button', { name: 'Save Draft' }).click();
+  await confirmAction(page, 'Sign as inspector');
+
+  let submits = 0;
+  await page.route(`${api}/rest/v1/rpc/hse_submit_chain_inspection*`, (route) => {
+    if (++submits === 1)
+      return route.fulfill({
+        status: 400,
+        json: { code: 'P0001', message: 'internal-submit-diagnostic' },
+      });
+    return route.fallback();
+  });
+  await confirmAction(page, 'Submit for approval');
+  await expect(page.getByRole('alert')).toContainText('Retry submission without signing again');
+  await expect(page.locator('body')).not.toContainText('internal-submit-diagnostic');
+  await expect(page.getByRole('button', { name: 'Sign as inspector' })).toHaveCount(0);
+  await expect(page.locator('.inspection-badge')).toHaveText('Draft');
+  expect(submits).toBe(1);
+  await confirmAction(page, 'Submit for approval', 'Retry submission');
+  await expect(page.locator('.inspection-badge')).toHaveText('Pending approval');
+  expect(submits).toBe(2);
+  await page.close();
+
+  const review = await context.newPage();
+  await mockSession(review, engineer);
+  await attach(review);
+  await review.goto(`/#/hse/approvals/${inspectionId}`);
+  await confirmAction(review, 'Sign as HSE Engineer');
+  let approvals = 0;
+  await review.route(`${api}/rest/v1/rpc/hse_approve_chain_inspection*`, (route) => {
+    if (++approvals === 1)
+      return route.fulfill({
+        status: 400,
+        json: { code: 'P0001', message: 'internal-approval-diagnostic' },
+      });
+    return route.fallback();
+  });
+  await confirmAction(review, 'Approve inspection');
+  await expect(review.getByRole('alert')).toContainText('Approval did not complete');
+  await expect(review.locator('body')).not.toContainText('internal-approval-diagnostic');
+  await expect(review.locator('.inspection-badge')).toHaveText('Pending approval');
+  expect(approvals).toBe(1);
+
+  // A failed read before retry must invalidate the current confirmation.
+  const read = `${api}/rest/v1/hse_chain_inspections?*`;
+  await review.route(read, (route) =>
+    route.fulfill({ status: 400, json: { code: 'P0001', message: 'internal-refresh-diagnostic' } }),
+  );
+  await confirmAction(review, 'Approve inspection', 'Retry approval');
+  await expect(review.getByText(/The outcome could not be confirmed/)).toBeVisible();
+  await expect(review.locator('body')).not.toContainText('internal-refresh-diagnostic');
+  await expect(review.getByRole('button', { name: 'Retry approval', exact: true })).toBeDisabled();
+  expect(approvals).toBe(1);
+  await review.unroute(read);
+  await review.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(review.getByText(/The outcome could not be confirmed/)).toHaveCount(0);
+  await confirmAction(review, 'Approve inspection');
+  await expect(review).toHaveURL(`/#/hse/inspections/${inspectionId}`);
+  await expect(review.locator('.inspection-badge')).toHaveText('Approved');
+  expect(approvals).toBe(2);
+  expect(writes.filter(([name]) => name === 'hse_inspection_signatures')).toHaveLength(2);
+  expect(unexpected).toEqual([]);
 });
