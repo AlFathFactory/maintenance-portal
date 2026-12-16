@@ -4,9 +4,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { InspectionDetails, InspectionSignature } from '../../../domain/hse';
 import { formatDate } from '../../../shared/date';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
+import { isHSEAccessError } from '../../../services/hse/errors';
 import { Field } from '../../../shared/ui/Field';
 import { useToast } from '../../../shared/ui/ToastProvider';
 import { useAuth } from '../../auth/AuthProvider';
+import { useInspectionLabel } from '../HSEBreadcrumb';
 import { ChecklistDialog } from '../checklist/ChecklistDialog';
 import { useHSEInspection, useHSEInspectionActions } from '../queries';
 import { InspectionChecklist } from './InspectionChecklist';
@@ -23,6 +25,7 @@ import {
 } from './inspectionModel';
 import {
   inspectorAttestation,
+  inspectionErrorKey,
   inspectionError,
   inspectionPath,
   inspectionStatus,
@@ -34,17 +37,23 @@ export function InspectionFormPage() {
   const { id = '' } = useParams();
   const { t } = useTranslation();
   const query = useHSEInspection(id);
+  useInspectionLabel(query.isError ? undefined : query.data?.inspection, t('inspectionUI.edit'));
   return (
     <section className="hse-page inspection-page" aria-labelledby="hse-page-title">
       <Link to="/hse/inspections" className="inspection-back">
-        ← {t('inspectionUI.back')}
+        <span className="hse-back-arrow" aria-hidden="true">
+          ←
+        </span>{' '}
+        {t('inspectionUI.back')}
       </Link>
       {query.isPending && <p role="status">{t('inspectionUI.loading')}</p>}
       {query.isError && (
         <ErrorMessage error={inspectionError(query.error, t)} retry={() => void query.refetch()} />
       )}
       {query.data === null && <ErrorMessage error={t('inspectionUI.notFound')} />}
-      {query.data && <InspectionEditor key={query.data.inspection.id} details={query.data} />}
+      {query.data && !isHSEAccessError(query.error) && (
+        <InspectionEditor key={query.data.inspection.id} details={query.data} />
+      )}
     </section>
   );
 }
@@ -77,6 +86,12 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
   const unsaved =
     date !== savedDateRef.current || answerChanges.length > 0 || commentChanges.length > 0;
   const progress = inspectionProgress(details.checklist, answers);
+  const firstUnanswered =
+    editable && progress.unanswered > 0
+      ? details.checklist.sections
+          .flatMap((section) => section.items)
+          .find((item) => !answers[item.id])
+      : undefined;
   const persistedProgress = inspectionProgress(details.checklist, savedAnswerRef.current);
   const canSign =
     owner &&
@@ -106,7 +121,7 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
       }
       toast.show(t('inspectionUI.savedToast'));
     } catch (cause) {
-      setError(t('inspectionUI.saveFailed'));
+      setError('inspectionUI.saveFailed');
       toast.show(inspectionError(cause, t));
     } finally {
       setSaving(false);
@@ -122,7 +137,7 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
       setDialog(null);
       setConfirmed(false);
     } catch (cause) {
-      setError(inspectionError(cause, t));
+      setError(inspectionErrorKey(cause));
     }
   }
   async function submit() {
@@ -134,7 +149,7 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
       toast.show(t('inspectionUI.submitted'));
       navigate(inspectionPath(record.id));
     } catch (cause) {
-      setError(t('inspectionUI.submitFailed'));
+      setError('inspectionUI.submitFailed');
       toast.show(inspectionError(cause, t));
       setDialog(null);
       setConfirmed(false);
@@ -173,6 +188,8 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
               editable ? (
                 <input
                   type="date"
+                  aria-label={t('inspectionUI.date')}
+                  required
                   value={date}
                   disabled={saving}
                   onChange={(event) => setDate(event.target.value)}
@@ -196,20 +213,52 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
         checklist={details.checklist}
         answers={answers}
         comments={comments}
-        editable={editable && !saving}
+        editable={editable}
+        disabled={saving}
         onAnswer={(itemId, result) => setAnswers((current) => ({ ...current, [itemId]: result }))}
         onComment={(sectionId, value) =>
           setComments((current) => ({ ...current, [sectionId]: value }))
         }
       />
-      {error && <ErrorMessage error={error} />}
+      {error && !dialog && <ErrorMessage error={t(error)} />}
+      {editable && (
+        <div className="inspection-next">
+          <span id="inspection-next-step" role="status">
+            {t(
+              saving
+                ? 'inspectionUI.saving'
+                : progress.total === 0
+                  ? 'inspectionUI.noCheckpoints'
+                  : firstUnanswered
+                    ? 'inspectionUI.completeToSign'
+                    : unsaved
+                      ? 'inspectionUI.saveToSign'
+                      : 'inspectionUI.readyToSign',
+            )}
+          </span>
+          {firstUnanswered && (
+            <button
+              type="button"
+              disabled={saving}
+              className="inspection-button"
+              onClick={() => {
+                const field = document.getElementById(`inspection-item-${firstUnanswered.id}`);
+                field?.querySelector('input')?.focus({ preventScroll: true });
+                field?.scrollIntoView({ block: 'center' });
+              }}
+            >
+              {t('inspectionUI.firstUnanswered')}
+            </button>
+          )}
+        </div>
+      )}
       <div className="inspection-form-actions">
         <Link className="inspection-button" to={inspectionPath(record.id)}>
           {t('inspectionUI.details')}
         </Link>
         {editable && (
           <button
-            className="inspection-button inspection-primary"
+            className={unsaved ? 'inspection-button inspection-primary' : 'inspection-button'}
             type="button"
             disabled={!unsaved || saving}
             onClick={() => void saveDraft()}
@@ -219,11 +268,13 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
         )}
         {editable && (
           <button
-            className="inspection-button"
+            className={canSign ? 'inspection-button inspection-primary' : 'inspection-button'}
             type="button"
+            aria-describedby="inspection-next-step"
             disabled={!canSign}
             onClick={() => {
               setConfirmed(false);
+              setError(null);
               setDialog('sign');
             }}
           >
@@ -244,9 +295,6 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
           </button>
         )}
       </div>
-      {editable && !canSign && persistedProgress.unanswered > 0 && (
-        <p className="inspection-help">{t('inspectionUI.completeToSign')}</p>
-      )}
       {dialog === 'sign' && (
         <ChecklistDialog
           title={t('inspectionUI.signTitle')}
@@ -256,6 +304,7 @@ function InspectionEditor({ details }: { details: InspectionDetails }) {
         >
           <div className="inspection-confirm">
             <p>{t('inspectionUI.signHint')}</p>
+            {error && <ErrorMessage error={t(error)} />}
             <blockquote lang="en" dir="ltr">
               {inspectorAttestation}
             </blockquote>

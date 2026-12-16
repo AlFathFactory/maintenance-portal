@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import type { Chain, ChainLegCount, ChainListFilter, ChainStatus } from '../../../domain/hse';
 import { useAuth } from '../../auth/AuthProvider';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
+import { isHSEAccessError } from '../../../services/hse/errors';
 import { formatDate } from '../../../shared/date';
 import { useHSEChainCount, useHSEChainReplacements, useHSEChains } from '../queries';
 import { chainError, chainPath, chainStatus, pageSize, replacementPath } from './chainPresentation';
@@ -62,6 +63,9 @@ function ChainListPage({ archive }: { archive: boolean }) {
   const scrappedCount = useHSEChainCount({ status: 'scrapped' });
   const ids = archive ? (list.data ?? []).map((chain) => chain.id) : [];
   const replacements = useHSEChainReplacements(ids);
+  const denied = [list, count, activeCount, scrappedCount, replacements].some((query) =>
+    isHSEAccessError(query.error),
+  );
   const successors = new Map(
     (replacements.data ?? []).map((chain) => [chain.replaces_chain_id, chain]),
   );
@@ -90,7 +94,7 @@ function ChainListPage({ archive }: { archive: boolean }) {
           <h1 id="hse-page-title">{t(archive ? 'chainUI.archive' : 'chainUI.inventory')}</h1>
           <p>{t(archive ? 'chainUI.archiveIntro' : 'chainUI.inventoryIntro')}</p>
         </div>
-        {isHSEEngineer && !archive && (
+        {isHSEEngineer && !denied && !archive && (
           <Link className="chain-button chain-button-primary chain-add-button" to="/hse/chains/new">
             <span aria-hidden="true">＋</span>
             {t('chainUI.add')}
@@ -274,7 +278,8 @@ function ChainListPage({ archive }: { archive: boolean }) {
             retry={() => void replacements.refetch()}
           />
         )}
-        {list.data &&
+        {!denied &&
+          list.data &&
           count.data !== undefined &&
           (!archive || !ids.length || replacements.data) && (
             <>
@@ -403,7 +408,9 @@ function ChainListPage({ archive }: { archive: boolean }) {
             </>
           )}
       </div>
-      {scrap && <ScrapChainDialog chain={scrap} onClose={() => setScrap(null)} />}
+      {!denied && isHSEEngineer && scrap && (
+        <ScrapChainDialog chain={scrap} onClose={() => setScrap(null)} />
+      )}
     </section>
   );
 }

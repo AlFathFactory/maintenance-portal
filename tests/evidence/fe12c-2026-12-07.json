@@ -1,0 +1,615 @@
+{
+  "task": "FE-12C",
+  "lifecycle": {
+    "status": "CANCELLED",
+    "cancelled_on": "2026-12-12",
+    "decision": "Project owner cancelled FE-12C and FE-12D; FE-12A/B accepted as functionally complete based on existing automated tests.",
+    "additional_authenticated_staging_qa_required": false,
+    "original_results": "Historical BLOCKED results below are preserved; they are not passing authenticated QA results or an active FE-13 prerequisite.",
+    "cleanup_report": "HSE_FE12_CANCELLATION_REPORT.md"
+  },
+  "date": "2026-12-07",
+  "timezone": "Africa/Cairo",
+  "release_gate": "BLOCKED",
+  "audited_implementation_commit": "e4af09228434bc597a761b03db4e15ef0a165f0e",
+  "qa_branch": "qa/hse-fe12c-staging-verification",
+  "environment": {
+    "configured_project_ref": "dkdzhndvnzgrsvwgdihp",
+    "project_name": "factory-maintenance",
+    "classification": "production; read-only verification only",
+    "classification_sources": [
+      ".env.local project URL identity (value not exported)",
+      ".env.production project URL identity (value not exported)",
+      "HSE_RELEASE_CHECKLIST.md",
+      "Supabase connected project inventory"
+    ],
+    "connected_accounts_inspected": 2,
+    "factory_account_projects": 1,
+    "development_branches": 0,
+    "approved_isolated_staging_verified": false,
+    "staging_credentials_available": false,
+    "production_mutation_tests_permitted": false,
+    "authenticated_staging_scenarios_executed": 0,
+    "ordinary_browser_suite_live_mutations": false,
+    "effective_target_verification": {
+      "processSupabaseUrlOverridePresent": false,
+      "processProjectReference": null,
+      "builtProjectReferences": ["dkdzhndvnzgrsvwgdihp"]
+    }
+  },
+  "readonly_contract": {
+    "assignment_rpcs": [
+      {
+        "name": "hse_assign_checklist_to_equipment_type",
+        "args": [
+          "p_equipment_type_id uuid",
+          "p_checklist_template_id uuid",
+          "p_set_default boolean DEFAULT false"
+        ],
+        "returns": "uuid",
+        "security_definer": false,
+        "search_path": "",
+        "anon_execute": false,
+        "authenticated_execute": true,
+        "requires_active_hse_engineer": true
+      },
+      {
+        "name": "hse_set_default_checklist_assignment",
+        "args": ["p_assignment_id uuid"],
+        "returns": "void",
+        "security_definer": false,
+        "search_path": "",
+        "anon_execute": false,
+        "authenticated_execute": true,
+        "requires_active_hse_engineer": true
+      },
+      {
+        "name": "hse_deactivate_checklist_assignment",
+        "args": ["p_assignment_id uuid"],
+        "returns": "void",
+        "security_definer": false,
+        "search_path": "",
+        "anon_execute": false,
+        "authenticated_execute": true,
+        "requires_active_hse_engineer": true
+      }
+    ],
+    "rls_enabled_tables": [
+      "hse_equipment_type_checklists",
+      "hse_checklist_templates",
+      "hse_checklist_template_versions",
+      "hse_equipment_types",
+      "hse_members"
+    ],
+    "assignment_read_roles": ["hse_engineer", "hse_supervisor"],
+    "assignment_write_roles": ["hse_engineer"],
+    "client_membership_write_grants": [],
+    "unique_pair_includes_inactive": true,
+    "maximum_active_defaults_per_type": 1,
+    "default_requires_active_assignment": true,
+    "activation_requires_active_type_and_template_and_published_version": true,
+    "creation_upserts_and_can_reactivate_existing_pair": true,
+    "frontend_disables_existing_active_and_inactive_pairs": true,
+    "creation_default_is_optional_and_atomic": true,
+    "deactivation_clears_default_without_replacement": true,
+    "assignment_deletion_rejected_by_trigger": true,
+    "concurrency_observation": "Function definitions lock the equipment type row; actual authenticated races were not executed.",
+    "inspection_context": "Connected SQL tooling; no authenticated HSE end-user session"
+  },
+  "anonymous_read_checks": [
+    {
+      "scenario": "ANON_READ_ASSIGNMENTS",
+      "method": "GET",
+      "httpStatus": 401,
+      "code": "42501",
+      "returnedRows": null,
+      "authenticatedHSEUser": false,
+      "mutationAttempted": false
+    },
+    {
+      "scenario": "ANON_READ_ELIGIBILITY",
+      "method": "GET",
+      "httpStatus": 401,
+      "code": "42501",
+      "returnedRows": null,
+      "authenticatedHSEUser": false,
+      "mutationAttempted": false
+    }
+  ],
+  "data_observation": {
+    "method": "Two read-only SQL samples: row count plus MD5 of sorted row-content MD5 values. Raw rows were not exported.",
+    "scope": "Limited observation window after initial checks; not a whole-run audit, staging mutation test, or cryptographic immutability proof.",
+    "exact_sample_timestamps_recorded": false,
+    "samples": [
+      {
+        "relation": "equipment",
+        "row_count": 39,
+        "checksum": "02a8eac40ebbddf263d798a34fbc7408",
+        "afterRowCount": 39,
+        "afterChecksum": "02a8eac40ebbddf263d798a34fbc7408",
+        "unchanged": true
+      },
+      {
+        "relation": "equipment_translations",
+        "row_count": 57,
+        "checksum": "819f92d8ea9175d21e0dafb36c9c0ab9",
+        "afterRowCount": 57,
+        "afterChecksum": "819f92d8ea9175d21e0dafb36c9c0ab9",
+        "unchanged": true
+      },
+      {
+        "relation": "maintenance_records",
+        "row_count": 2,
+        "checksum": "6508d907a94144728f92346420abdddf",
+        "afterRowCount": 2,
+        "afterChecksum": "6508d907a94144728f92346420abdddf",
+        "unchanged": true
+      },
+      {
+        "relation": "hse_chains",
+        "row_count": 1,
+        "checksum": "b27bd313a8e323db1fe13982ae4801c9",
+        "afterRowCount": 1,
+        "afterChecksum": "b27bd313a8e323db1fe13982ae4801c9",
+        "unchanged": true
+      },
+      {
+        "relation": "hse_chain_inspections",
+        "row_count": 2,
+        "checksum": "f19e4eef9870cbf9fe99873307e4ca8c",
+        "afterRowCount": 2,
+        "afterChecksum": "f19e4eef9870cbf9fe99873307e4ca8c",
+        "unchanged": true
+      },
+      {
+        "relation": "hse_chain_inspection_results",
+        "row_count": 0,
+        "checksum": "d41d8cd98f00b204e9800998ecf8427e",
+        "afterRowCount": 0,
+        "afterChecksum": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "relation": "hse_chain_inspection_comments",
+        "row_count": 0,
+        "checksum": "d41d8cd98f00b204e9800998ecf8427e",
+        "afterRowCount": 0,
+        "afterChecksum": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "relation": "hse_inspection_signatures",
+        "row_count": 0,
+        "checksum": "d41d8cd98f00b204e9800998ecf8427e",
+        "afterRowCount": 0,
+        "afterChecksum": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "relation": "hse_chain_checklist_versions",
+        "row_count": 2,
+        "checksum": "45d3ee5a303bcbc0524411179b11ea80",
+        "afterRowCount": 2,
+        "afterChecksum": "45d3ee5a303bcbc0524411179b11ea80",
+        "unchanged": true
+      },
+      {
+        "relation": "hse_chain_checklist_sections",
+        "row_count": 12,
+        "checksum": "455c69e417028c749a4fa58e8f18db91",
+        "afterRowCount": 12,
+        "afterChecksum": "455c69e417028c749a4fa58e8f18db91",
+        "unchanged": true
+      },
+      {
+        "relation": "hse_chain_checklist_items",
+        "row_count": 58,
+        "checksum": "f7b19fbc35372cb7efec21bfffedccce",
+        "afterRowCount": 58,
+        "afterChecksum": "f7b19fbc35372cb7efec21bfffedccce",
+        "unchanged": true
+      },
+      {
+        "relation": "imported_generic_versions",
+        "row_count": 2,
+        "checksum": "9293727ba652e3783e3297ed428b4114",
+        "afterRowCount": 2,
+        "afterChecksum": "9293727ba652e3783e3297ed428b4114",
+        "unchanged": true
+      },
+      {
+        "relation": "imported_generic_sections",
+        "row_count": 12,
+        "checksum": "499814ea8f3a936be8a2812bcc33e6dd",
+        "afterRowCount": 12,
+        "afterChecksum": "499814ea8f3a936be8a2812bcc33e6dd",
+        "unchanged": true
+      },
+      {
+        "relation": "imported_generic_items",
+        "row_count": 58,
+        "checksum": "6761d89e5be7153d326bfe7f800025e8",
+        "afterRowCount": 58,
+        "afterChecksum": "6761d89e5be7153d326bfe7f800025e8",
+        "unchanged": true
+      },
+      {
+        "relation": "hse_equipment_type_checklists",
+        "row_count": 0,
+        "checksum": "d41d8cd98f00b204e9800998ecf8427e",
+        "afterRowCount": 0,
+        "afterChecksum": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      }
+    ],
+    "empty_coverage_gaps": [
+      "hse_chain_inspection_results",
+      "hse_chain_inspection_comments",
+      "hse_inspection_signatures",
+      "hse_equipment_type_checklists"
+    ],
+    "qr_live_valid_token_flow_executed": false
+  },
+  "validation": [
+    {
+      "command": "npm.cmd run typecheck",
+      "status": "PASS",
+      "baseline": "PASS"
+    },
+    {
+      "command": "npm.cmd run build",
+      "status": "PASS",
+      "baseline": "PASS",
+      "note": "Existing third-party module directive warnings remain."
+    },
+    {
+      "command": "npm.cmd run test:hse",
+      "status": "PASS",
+      "passed": 83,
+      "failed": 0,
+      "baseline_passed": 83,
+      "evidence_layer": "unit/mocked repository"
+    },
+    {
+      "command": "npm.cmd run test:auth",
+      "status": "PASS",
+      "passed": 7,
+      "failed": 0,
+      "baseline_passed": 7,
+      "evidence_layer": "unit/mocked authorization state"
+    },
+    {
+      "command": "npm.cmd run test:browser",
+      "status": "PASS",
+      "passed": 258,
+      "failed": 0,
+      "baseline_passed": 258,
+      "evidence_layer": "mocked/browser; no authenticated staging mutations"
+    },
+    {
+      "command": "npm.cmd run format:check",
+      "status": "FAIL_PRE_EXISTING",
+      "files_with_issues": 40,
+      "baseline_files_with_issues": 40
+    }
+  ],
+  "live_scenarios": [
+    {
+      "id": "C01",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Authenticate disposable Engineer; verify real membership and navigation",
+      "expected": "Real Engineer session and Engineer controls",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C02",
+      "intended_roles": ["hse_supervisor"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Authenticate disposable Supervisor; verify real membership and read access",
+      "expected": "Real Supervisor session and read-only controls",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C03",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Create assignment; reload and read exact pair",
+      "expected": "Exactly one active association with the correct Template UUID persists",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C04",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Create with set_default=true",
+      "expected": "One atomic RPC creates association and makes it the sole active default",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C05",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Change default between two eligible assignments",
+      "expected": "New default persists; at most one active default",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C06",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Deactivate non-default; reload",
+      "expected": "Assignment remains stored, inactive and not default",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C07",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Deactivate default; reload",
+      "expected": "No replacement default is automatically selected",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C08",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Select active Published template without existing pair",
+      "expected": "Selectable; current Published version policy is accurate",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C09",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Attempt Draft-only selection and direct assignment in staging",
+      "expected": "Not selectable; backend rejects creation and persisted state is unchanged",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C10",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Attempt assignment of inactive template",
+      "expected": "Not selectable; backend rejects and persisted state is unchanged",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C11",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Attempt assignment to inactive equipment type",
+      "expected": "UI prevents creation; backend rejects and persisted state is unchanged",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C12",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Repeat assignment for an existing active pair",
+      "expected": "UI disables pair; backend upsert leaves exactly one association",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C13",
+      "intended_roles": ["hse_engineer"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Inspect inactive historical pair and verified backend reactivation semantics",
+      "expected": "UI disables pair; authorized staging-only RPC upsert reuses its UUID if explicitly exercised",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C14",
+      "intended_roles": ["hse_supervisor"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Call creation RPC with actual Supervisor authentication",
+      "expected": "Permission denied (42501); before/after data identical",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C15",
+      "intended_roles": ["hse_supervisor"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Call default RPC with actual Supervisor authentication",
+      "expected": "Permission denied (42501); before/after data identical",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C16",
+      "intended_roles": ["hse_supervisor"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Call deactivation RPC with actual Supervisor authentication",
+      "expected": "Permission denied (42501); before/after data identical",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C17",
+      "intended_roles": ["expired_session", "signed_out"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Submit all three actions after approved staging session expiry; verify logout",
+      "expected": "Rejected; no false success or protected data exposure",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C18",
+      "intended_roles": ["hse_engineer_session_1", "hse_engineer_session_2"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Issue two same-pair creation requests with a controlled barrier",
+      "expected": "Exactly one association; record both actual responses without assuming two successes",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C19",
+      "intended_roles": ["hse_engineer_session_1", "hse_engineer_session_2"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Issue two competing default requests",
+      "expected": "At most one active default; record final persisted winner and both responses",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C20",
+      "intended_roles": ["hse_engineer_session_1", "hse_engineer_session_2"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Issue two deactivation requests",
+      "expected": "Inactive, not default; no deleted historical record",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C21",
+      "intended_roles": ["hse_engineer", "hse_supervisor"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Verify refreshed lists, summaries, candidate state, type switching and browser reload",
+      "expected": "UI agrees with persisted state; no cross-type stale assignments or false success",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C22",
+      "intended_roles": ["hse_engineer", "hse_supervisor"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Compare representative staging legacy/history snapshots before and after",
+      "expected": "Represented Chain inspections, signatures, imports, Maintenance and equipment unchanged",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    },
+    {
+      "id": "C23",
+      "intended_roles": ["hse_engineer", "hse_supervisor"],
+      "tested_authenticated_role": null,
+      "environment": "approved isolated staging unavailable",
+      "scenario": "Run authenticated Arabic/English UI at 375/768/1366px",
+      "expected": "Correct RTL/LTR, keyboard focus, labels, errors, pending locks and no horizontal overflow",
+      "actual": "Not executed: environment and dedicated-account safety gate not satisfied",
+      "status": "BLOCKED",
+      "evidence": "environment verification in this file",
+      "persistent_data_changed_by_test": false,
+      "cleanup": "Not applicable; no staging fixtures created"
+    }
+  ],
+  "cleanup": {
+    "persistent_qa_records_created": 0,
+    "persistent_qa_records_modified": 0,
+    "persistent_qa_records_deleted": 0,
+    "staging_accounts_created": 0,
+    "production_mutation_rpcs_invoked": 0,
+    "cleanup_sql_executed": false,
+    "mocked_fixture_lifetime": "isolated browser memory; discarded with test context"
+  },
+  "readiness": {
+    "FE13": "NO-GO until approved staging and authenticated QA evidence satisfy the release gate"
+  },
+  "limitations": [
+    "No real Engineer/Supervisor login or token-based mutation denial was tested.",
+    "No real expiry, multi-session concurrency or mutation persistence was tested.",
+    "No staging environment or runnable live-mutation suite was created.",
+    "Mocked passes and read-only metadata are not authenticated staging passes."
+  ]
+}

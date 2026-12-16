@@ -16,10 +16,17 @@ export function InspectionProgress({
       <div className="inspection-progress-head">
         <strong>{t('inspectionUI.progress')}</strong>
         <span>
-          {progress.completed} / {progress.total} {t('inspectionUI.completed')}
+          <bdi dir="ltr">
+            {progress.completed} / {progress.total}
+          </bdi>{' '}
+          {t('inspectionUI.completed')}
         </span>
       </div>
-      <progress max={progress.total || 1} value={progress.completed}>
+      <progress
+        aria-label={t('inspectionUI.progress')}
+        max={progress.total || 1}
+        value={progress.completed}
+      >
         {progress.completed} / {progress.total}
       </progress>
       <div className="inspection-progress-grid">
@@ -27,13 +34,13 @@ export function InspectionProgress({
           {t('inspectionUI.unanswered')}: <strong>{progress.unanswered}</strong>
         </span>
         <span>
-          OK: <strong>{progress.OK}</strong>
+          {t('inspectionUI.ok')}: <strong>{progress.OK}</strong>
         </span>
         <span className={progress.Faulty > 0 ? 'inspection-faulty-count' : ''}>
-          Faulty: <strong>{progress.Faulty}</strong>
+          {t('inspectionUI.faulty')}: <strong>{progress.Faulty}</strong>
         </span>
         <span>
-          N/A: <strong>{progress['N/A']}</strong>
+          {t('inspectionUI.notApplicable')}: <strong>{progress['N/A']}</strong>
         </span>
       </div>
       {unsaved && (

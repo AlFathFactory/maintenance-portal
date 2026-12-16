@@ -1,22 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useMatches } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthProvider';
 import { getHSEPage, hsePages } from '../features/hse/navigation';
 import { HSEIcon } from '../features/hse/HSEIcon';
+import { HSEBreadcrumb, HSERecordLabel } from '../features/hse/HSEBreadcrumb';
 import { LanguageSwitcher } from '../shared/ui/LanguageSwitcher';
 import { useToast } from '../shared/ui/ToastProvider';
 
 export function HSEShell() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, isAdmin, hseRole, error, signOut } = useAuth();
   const toast = useToast();
   const location = useLocation();
-  const currentPage = getHSEPage(location.pathname);
+  const unknown = useMatches().at(-1)?.params['*'] !== undefined;
+  const path = location.pathname.toLowerCase().replace(/\/+$/, '');
+  const currentPage = unknown ? undefined : getHSEPage(path);
+  const parent = currentPage && path !== currentPage.to ? currentPage : undefined;
+  const [recordLabel, setRecordLabel] = useState<string | null>(null);
+  const title = parent
+    ? recordLabel || t(parent.detailKey ?? 'app.loading')
+    : t(currentPage?.labelKey ?? 'app.notFound');
+  const mainRef = useRef<HTMLElement>(null);
+  const previousPath = useRef(location.pathname);
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 900px)').matches);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const firstLinkRef = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    document.title = `${title} · ${t('hse.shortName')}`;
+    return () => {
+      document.title = i18n.t('app.title');
+    };
+  }, [title, t, i18n]);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 900px)');
@@ -42,8 +59,14 @@ export function HSEShell() {
   }, [menuOpen]);
 
   useEffect(() => {
-    setMenuOpen(false);
-  }, [location.pathname]);
+    if (previousPath.current === location.pathname) return;
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+    previousPath.current = location.pathname;
+    if (!document.activeElement?.closest('[role="dialog"]')) mainRef.current?.focus();
+  }, [location.pathname, menuOpen]);
 
   function closeMenu() {
     if (!compact) return;
@@ -55,8 +78,8 @@ export function HSEShell() {
     try {
       await signOut();
       toast.show(t('shell.loggedOut'));
-    } catch (cause) {
-      toast.show(cause instanceof Error ? cause.message : t('shell.logoutFailed'));
+    } catch {
+      toast.show(t('shell.logoutFailed'));
     }
   }
 
@@ -77,7 +100,11 @@ export function HSEShell() {
         aria-hidden={compact && !menuOpen}
         inert={compact && !menuOpen}
       >
-        <Link to="/hse" className="hse-brand" onClick={closeMenu}>
+        <Link
+          to="/hse"
+          className="hse-brand"
+          onClick={currentPage?.id === 'dashboard' ? closeMenu : undefined}
+        >
           <span className="hse-brand-mark" aria-hidden="true">
             H
           </span>
@@ -91,19 +118,19 @@ export function HSEShell() {
           {hsePages
             .filter((page) => !page.engineerOnly || hseRole === 'hse_engineer')
             .map((page, index) => (
-              <NavLink
+              <Link
                 key={page.id}
                 ref={index === 0 ? firstLinkRef : undefined}
                 to={page.to}
-                end={page.id === 'dashboard'}
-                onClick={closeMenu}
-                className={({ isActive }) => `hse-nav-link${isActive ? ' active' : ''}`}
+                aria-current={currentPage?.id === page.id ? 'page' : undefined}
+                onClick={location.pathname === page.to ? closeMenu : undefined}
+                className={`hse-nav-link${currentPage?.id === page.id ? ' active' : ''}`}
               >
                 <span className="hse-nav-icon" aria-hidden="true">
                   <HSEIcon name={page.id} />
                 </span>
                 <span>{t(page.labelKey)}</span>
-              </NavLink>
+              </Link>
             ))}
         </nav>
         {isAdmin && (
@@ -131,13 +158,7 @@ export function HSEShell() {
             </button>
             <div>
               <span className="hse-mobile-brand">{t('hse.title')}</span>
-              <nav className="hse-breadcrumb" aria-label={t('hse.breadcrumb')}>
-                <span>{t('hse.shortName')}</span>
-                <span aria-hidden="true">/</span>
-                <span aria-current="page" title={t(currentPage?.labelKey ?? 'app.notFound')}>
-                  {t(currentPage?.labelKey ?? 'app.notFound')}
-                </span>
-              </nav>
+              <HSEBreadcrumb page={parent} home={currentPage?.id === 'dashboard'} current={title} />
             </div>
           </div>
           <div className="hse-topbar-actions">
@@ -168,13 +189,15 @@ export function HSEShell() {
             </button>
           </div>
         </header>
-        <main className="hse-main">
+        <main className="hse-main" tabIndex={-1} ref={mainRef}>
           {error && (
             <div className="error-banner" role="alert">
-              {t('shell.authCheckFailed')}: {error}
+              {t('shell.authCheckFailed')}
             </div>
           )}
-          <Outlet />
+          <HSERecordLabel.Provider value={setRecordLabel}>
+            <Outlet />
+          </HSERecordLabel.Provider>
         </main>
       </div>
     </div>

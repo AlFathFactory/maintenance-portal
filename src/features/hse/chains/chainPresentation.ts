@@ -24,6 +24,7 @@ export function chainError(error: unknown, t: TFunction): string {
       return t('chainUI.invalidLineage');
     if (error.code === 'SUPABASE_UNAVAILABLE') return t('chainUI.unavailable');
     if (error.code === 'INVALID_INPUT') return t('chainUI.required');
+    if (error.code === 'UNAUTHORIZED') return t('hse.sessionExpired');
     if (error.code === 'FORBIDDEN') return t('errors.forbidden');
     if (error.code === 'NETWORK_ERROR') return t('errors.network');
   }

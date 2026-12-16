@@ -4,17 +4,24 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { formatDate, todayLocal } from '../../../shared/date';
 import { ErrorMessage } from '../../../shared/ui/ErrorMessage';
 import { useToast } from '../../../shared/ui/ToastProvider';
+import { useHSERecordLabel } from '../HSEBreadcrumb';
 import {
   useHSEChain,
   useHSEChains,
   useHSECurrentChecklist,
   useHSEInspectionActions,
 } from '../queries';
-import { inspectionEditPath, inspectionError, inspectionPageSize } from './inspectionPresentation';
+import {
+  inspectionEditPath,
+  inspectionError,
+  inspectionErrorKey,
+  inspectionPageSize,
+} from './inspectionPresentation';
 import './inspections.css';
 
 export function InspectionCreatePage() {
   const { t } = useTranslation();
+  useHSERecordLabel(t('inspectionUI.new'));
   const navigate = useNavigate();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -32,7 +39,11 @@ export function InspectionCreatePage() {
   const chain = useHSEChain(chainId);
   const published = useHSECurrentChecklist('published');
   const action = useHSEInspectionActions().create;
-  const eligible = chain.data?.status === 'active' && Boolean(published.data?.version);
+  const eligible =
+    !chain.isError &&
+    !published.isError &&
+    chain.data?.status === 'active' &&
+    Boolean(published.data?.version);
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (action.isPending || !eligible || !chain.data || !published.data) return;
@@ -46,9 +57,9 @@ export function InspectionCreatePage() {
       toast.show(t('inspectionUI.createdToast'));
       navigate(inspectionEditPath(record.id));
     } catch (cause) {
-      const message = inspectionError(cause, t);
-      setError(message);
-      toast.show(message);
+      const key = inspectionErrorKey(cause);
+      setError(key);
+      toast.show(t(key));
     }
   }
   return (
@@ -57,7 +68,10 @@ export function InspectionCreatePage() {
       aria-labelledby="hse-page-title"
     >
       <Link to="/hse/inspections" className="inspection-back inspection-create-back">
-        ← {t('inspectionUI.back')}
+        <span className="hse-back-arrow" aria-hidden="true">
+          ←
+        </span>{' '}
+        {t('inspectionUI.back')}
       </Link>
       <div className="hse-page-heading">
         <span className="hse-page-kicker">{t('hse.title')}</span>
@@ -168,7 +182,7 @@ export function InspectionCreatePage() {
           <section className="inspection-create-step" aria-labelledby="inspection-details-step">
             <div className="inspection-create-step-heading">
               <span aria-hidden="true">2</span>
-              <h2 id="inspection-details-step">{t('inspectionUI.date')}</h2>
+              <h2 id="inspection-details-step">{t('inspectionUI.dateAndChecklist')}</h2>
             </div>
             <div className="inspection-create-grid">
               <label>
@@ -202,7 +216,7 @@ export function InspectionCreatePage() {
                 <ErrorMessage error={t('inspectionUI.noCheckpoints')} />
               )}
           </section>
-          {error && <ErrorMessage error={error} />}
+          {error && <ErrorMessage error={t(error)} />}
           <div className="inspection-form-actions">
             <button
               className="inspection-button inspection-primary"

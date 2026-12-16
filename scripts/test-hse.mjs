@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { rolldown } from 'rolldown';
+import './test-hse-checklist.mjs';
 
 const require = createRequire(import.meta.url);
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'hse-tests-'));
@@ -21,6 +22,7 @@ let dateRanges;
 let reportingModel;
 let exportCsv;
 let navigation;
+let equipmentTypeModel;
 
 before(async () => {
   for (const [name, input] of [
@@ -35,6 +37,7 @@ before(async () => {
     ['reportingModel', 'src/features/hse/analytics/reportingModel.ts'],
     ['exportCsv', 'src/features/hse/reports/exportCsv.ts'],
     ['navigation', 'src/features/hse/navigation.ts'],
+    ['equipmentTypeModel', 'src/features/hse/equipmentTypes/equipmentTypeModel.ts'],
   ]) {
     const bundle = await rolldown({ input });
     await bundle.write({ dir: output, format: 'cjs' });
@@ -51,6 +54,7 @@ before(async () => {
   reportingModel = require(path.join(output, 'reportingModel.js'));
   exportCsv = require(path.join(output, 'exportCsv.js'));
   navigation = require(path.join(output, 'navigation.js'));
+  equipmentTypeModel = require(path.join(output, 'equipmentTypeModel.js'));
 });
 after(() => fs.rmSync(output, { recursive: true, force: true }));
 
@@ -64,12 +68,14 @@ function fakeDatabase(rows = {}, role = 'hse_engineer') {
     },
     from(table) {
       calls.push({ table });
+      const filters = new Map();
       const query = {
         select(columns, options) {
           calls.push({ table, operation: 'select', columns, options });
           return this;
         },
         eq(column, value) {
+          filters.set(column, value);
           calls.push({ table, operation: 'eq', column, value });
           return this;
         },
@@ -125,6 +131,13 @@ function fakeDatabase(rows = {}, role = 'hse_engineer') {
           return this;
         },
         async maybeSingle() {
+          if (table === 'hse_chains' && Array.isArray(rows[table])) {
+            const matches = rows[table].filter((row) =>
+              Array.from(filters).every(([column, value]) => row[column] === value),
+            );
+            assert.ok(matches.length <= 1);
+            return { data: matches[0] ?? null, error: null };
+          }
           return {
             data: table === 'hse_members' ? { role, is_active: true } : (rows[table] ?? null),
             error: null,
@@ -207,6 +220,69 @@ test('demo mode fails explicitly', async () => {
   await assert.rejects(repository.createHSERepository(null).listChains({ status: 'active' }), {
     code: 'SUPABASE_UNAVAILABLE',
   });
+});
+
+test('generic checklist keys normalize defaults and isolate UUID resources from legacy keys', () => {
+  const keys = queryKeys.hseKeys;
+  assert.deepEqual(
+    keys.genericChecklistList(),
+    keys.genericChecklistList({ search: null, active: null, limit: 25, offset: 0 }),
+  );
+  assert.notDeepEqual(
+    keys.genericChecklistList({ offset: 0 }),
+    keys.genericChecklistList({ offset: 25 }),
+  );
+  assert.notDeepEqual(
+    keys.genericChecklistList({ active: true }),
+    keys.genericChecklistList({ active: false }),
+  );
+  assert.notDeepEqual(
+    keys.genericChecklistList({ search: 'Chain' }),
+    keys.genericChecklistList({ search: 'Wire' }),
+  );
+  const letterUuid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  assert.deepEqual(
+    keys.genericChecklistVersion(letterUuid.toUpperCase()),
+    keys.genericChecklistVersion(letterUuid),
+  );
+  assert.notDeepEqual(keys.genericChecklistVersion(id), keys.genericChecklistVersion(userId));
+  assert.notDeepEqual(keys.genericChecklistVersions(id), keys.genericChecklistVersions(userId));
+  assert.notDeepEqual(keys.genericChecklistTemplate(id), keys.genericChecklistVersion(id));
+  assert.notDeepEqual(keys.genericEquipmentType(id), keys.genericEligibleChecklist(id));
+  assert.deepEqual(keys.checklistVersion(2), ['hse', 'checklist', 2]);
+  for (const key of [
+    keys.genericChecklistList(),
+    keys.genericChecklistTemplate(id),
+    keys.genericChecklistVersions(id),
+    keys.genericChecklistVersion(id),
+  ]) {
+    assert.deepEqual(key.slice(0, 2), keys.genericChecklists);
+    assert.notDeepEqual(key.slice(0, 2), keys.checklist);
+    assert.doesNotThrow(() => JSON.stringify(key));
+  }
+});
+
+test('generic equipment and assignment keys preserve filters and pagination', () => {
+  const keys = queryKeys.hseKeys;
+  assert.deepEqual(keys.genericEquipmentTypeList(), keys.genericEquipmentTypeList(null));
+  assert.notDeepEqual(keys.genericEquipmentTypeList(true), keys.genericEquipmentTypeList(false));
+  const filter = { equipment_type_id: id };
+  assert.deepEqual(
+    keys.genericAssignmentList(filter),
+    keys.genericAssignmentList({ ...filter, active: null, offset: 0, limit: 50 }),
+  );
+  assert.notDeepEqual(
+    keys.genericAssignmentList(filter),
+    keys.genericAssignmentList({ ...filter, offset: 50 }),
+  );
+  assert.notDeepEqual(
+    keys.genericAssignmentList(filter),
+    keys.genericAssignmentList({ ...filter, active: false }),
+  );
+  assert.notDeepEqual(
+    keys.genericAssignmentList(filter),
+    keys.genericAssignmentList({ checklist_template_id: id }),
+  );
 });
 
 test('scrapping uses the atomic RPC with exact parameters', async () => {
@@ -373,6 +449,125 @@ test('replacement lookup batches predecessor UUIDs', async () => {
         call.operation === 'in' && call.column === 'replaces_chain_id' && call.value[0] === id,
     ),
   );
+});
+
+test('active chain create and edit keep server identity and apply the active record filter', async () => {
+  const fields = {
+    number_of_legs: 2,
+    working_load_limit_tons: 3.15,
+    length_m: 2.5,
+    start_working_date: '2026-10-01',
+  };
+  const record = { id, status: 'active', tag_no: 'CH-002', ...fields };
+  const { database, calls } = fakeDatabase({ hse_chains: record });
+  const repo = repository.createHSERepository(database);
+  const input = { tag_no: record.tag_no, ...fields };
+  assert.equal((await repo.createChain(input)).id, id);
+  assert.deepEqual(calls.find((call) => call.operation === 'insert').payload, {
+    ...input,
+    replaces_chain_id: null,
+  });
+  await repo.updateChain(id, { ...fields, length_m: 3 });
+  const edits = calls.filter((call) => call.table === 'hse_chains');
+  const write = edits.findIndex((call) => call.operation === 'update');
+  assert.deepEqual(edits[write].payload, { ...fields, length_m: 3 });
+  assert.deepEqual(
+    edits
+      .slice(write + 1)
+      .filter((call) => call.operation === 'eq')
+      .map((call) => [call.column, call.value]),
+    [
+      ['id', id],
+      ['status', 'active'],
+    ],
+  );
+});
+
+test('immediate replacement returns the new physical UUID from a single scrap transaction', async () => {
+  const nextId = '33333333-3333-4333-8333-333333333333';
+  const { database, calls } = fakeDatabase({
+    hse_chains: { id, status: 'active', start_working_date: '2025-01-01' },
+    rpc: nextId,
+  });
+  const replacement = {
+    number_of_legs: 4,
+    working_load_limit_tons: 5,
+    length_m: 3,
+    start_working_date: '2026-11-16',
+  };
+  const created = await repository
+    .createHSERepository(database)
+    .scrapChain({ chainId: id, scrappingDate: '2026-11-16', replacement });
+  assert.equal(created, nextId);
+  assert.deepEqual(
+    calls
+      .filter((call) => call.rpc)
+      .map((call) => [call.rpc, call.payload.p_chain_id, call.payload.p_create_replacement]),
+    [['hse_scrap_chain', id, true]],
+  );
+  assert.equal(
+    calls.some((call) => ['insert', 'update', 'delete'].includes(call.operation)),
+    false,
+  );
+});
+
+test('lineage preserves archived physical identities across a reused tag and rejects cycles', async () => {
+  const original = {
+    id: '33333333-3333-4333-8333-333333333333',
+    status: 'scrapped',
+    tag_no: 'CH-007',
+    replaces_chain_id: null,
+  };
+  const middle = { ...original, id, replaces_chain_id: original.id };
+  const current = {
+    ...middle,
+    id: '44444444-4444-4444-8444-444444444444',
+    status: 'active',
+    replaces_chain_id: id,
+  };
+  const { database, calls } = fakeDatabase({ hse_chains: [original, middle, current] });
+  const repo = repository.createHSERepository(database);
+  assert.deepEqual(await repo.getChainLineage(id), {
+    ancestors: [original],
+    chain: middle,
+    successors: [current],
+  });
+  assert.deepEqual((await repo.getChainLineage(current.id)).ancestors, [original, middle]);
+  original.replaces_chain_id = current.id;
+  await assert.rejects(repo.getChainLineage(current.id), { code: 'INVALID_LINEAGE' });
+  assert.equal(
+    calls.some((call) => ['insert', 'update', 'delete'].includes(call.operation)),
+    false,
+  );
+});
+
+test('only the owner can change the date of an unsigned inspection Draft without replacing the version', async () => {
+  const row = { id, status: 'draft', inspector_id: userId, template_version: 1 };
+  const input = { inspection_date: '2026-11-17' };
+  const { database, calls } = fakeDatabase({ hse_chain_inspections: row }, 'hse_supervisor');
+  await repository.createHSERepository(database).updateInspectionDraft(id, input);
+  assert.deepEqual(
+    calls.filter((call) => call.operation === 'update').map((call) => [call.table, call.payload]),
+    [['hse_chain_inspections', input]],
+  );
+  for (const [record, signature, code] of [
+    [{ ...row, inspector_id: id }, null, 'FORBIDDEN'],
+    [{ ...row, status: 'pending_approval' }, null, 'IMMUTABLE_RECORD'],
+    [row, { signer_role: 'inspector' }, 'IMMUTABLE_RECORD'],
+  ]) {
+    const denied = fakeDatabase(
+      { hse_chain_inspections: record, hse_inspection_signatures: signature },
+      'hse_supervisor',
+    );
+    await assert.rejects(
+      repository.createHSERepository(denied.database).updateInspectionDraft(id, input),
+      { code },
+    );
+    assert.equal(
+      denied.calls.some((call) => call.operation === 'update'),
+      false,
+    );
+  }
 });
 
 test('delayed replacement preserves predecessor UUID and reuses its tag', async () => {
@@ -1145,4 +1340,386 @@ test('finding totals become unavailable if result rows exceed version checkpoint
     checklistItemCounts: { 1: 1 },
   };
   assert.equal(reportingModel.buildReportingView(data, 'day').findings, null);
+});
+
+test('generic editing eligibility fails closed for every role, lifecycle and identity mismatch', () => {
+  const template = { id, is_active: true };
+  const version = {
+    id: userId,
+    template_id: id,
+    state: 'draft',
+    legacy_chain_version: null,
+    version_number: 1,
+  };
+  const details = {
+    template_id: id,
+    version_id: userId,
+    state: 'draft',
+    legacy_chain_version: null,
+    is_active: true,
+    version_number: 1,
+  };
+  const allowed = (role = 'hse_engineer', t = template, v = version, d = details) =>
+    checklistModel.canEditGenericChecklist(role, t, v, d);
+  assert.equal(allowed(), true);
+  for (const role of ['hse_supervisor', null, undefined])
+    assert.equal(checklistModel.canEditGenericChecklist(role, template, version, details), false);
+  for (const state of ['published', 'archived', undefined, null]) {
+    assert.equal(allowed('hse_engineer', template, { ...version, state }), false);
+    assert.equal(allowed('hse_engineer', template, version, { ...details, state }), false);
+  }
+  for (const legacy_chain_version of [1, 2, undefined]) {
+    assert.equal(allowed('hse_engineer', template, { ...version, legacy_chain_version }), false);
+    assert.equal(
+      allowed('hse_engineer', template, version, { ...details, legacy_chain_version }),
+      false,
+    );
+  }
+  for (const is_active of [false, undefined, null]) {
+    assert.equal(allowed('hse_engineer', { ...template, is_active }), false);
+    assert.equal(allowed('hse_engineer', template, version, { ...details, is_active }), false);
+  }
+  for (const value of [null, undefined]) {
+    assert.equal(
+      checklistModel.canEditGenericChecklist('hse_engineer', value, version, details),
+      false,
+    );
+    assert.equal(
+      checklistModel.canEditGenericChecklist('hse_engineer', template, value, details),
+      false,
+    );
+    assert.equal(
+      checklistModel.canEditGenericChecklist('hse_engineer', template, version, value),
+      false,
+    );
+  }
+  assert.equal(allowed('hse_engineer', template, { ...version, template_id: userId }), false);
+  assert.equal(
+    allowed('hse_engineer', template, version, { ...details, template_id: userId }),
+    false,
+  );
+  assert.equal(allowed('hse_engineer', template, version, { ...details, version_id: id }), false);
+  assert.equal(
+    allowed('hse_engineer', template, version, { ...details, version_number: 2 }),
+    false,
+  );
+});
+
+test('version publication shares strict native Draft eligibility and cloning enforces verified source rules', () => {
+  const template = { id, is_active: true };
+  const source = {
+    id: userId,
+    template_id: id,
+    state: 'published',
+    legacy_chain_version: null,
+    version_number: 2,
+  };
+  const details = {
+    template_id: id,
+    version_id: userId,
+    state: 'published',
+    legacy_chain_version: null,
+    is_active: true,
+    version_number: 2,
+  };
+  const create = (role = 'hse_engineer', t = template, v = source, d = details, versions = [v]) =>
+    checklistModel.canCreateGenericChecklistVersion(role, t, v, d, versions);
+  assert.equal(create(), true);
+  assert.equal(
+    create(
+      'hse_engineer',
+      template,
+      { ...source, state: 'archived' },
+      { ...details, state: 'archived' },
+    ),
+    true,
+  );
+  assert.equal(
+    create(
+      'hse_engineer',
+      template,
+      { ...source, legacy_chain_version: 1 },
+      { ...details, legacy_chain_version: 1 },
+    ),
+    true,
+  );
+  assert.equal(
+    create('hse_engineer', template, { ...source, state: 'draft' }, { ...details, state: 'draft' }),
+    false,
+  );
+  assert.equal(create('hse_supervisor'), false);
+  assert.equal(create(null), false);
+  assert.equal(create('hse_engineer', { ...template, is_active: false }), false);
+  assert.equal(create('hse_engineer', template, source, { ...details, is_active: false }), false);
+  assert.equal(create('hse_engineer', template, source, details, []), false);
+  assert.equal(
+    checklistModel.canCreateGenericChecklistVersion(
+      'hse_engineer',
+      template,
+      source,
+      details,
+      undefined,
+    ),
+    false,
+  );
+  assert.equal(
+    create('hse_engineer', template, source, details, [
+      source,
+      { ...source, id, state: 'draft', legacy_chain_version: 2 },
+    ]),
+    false,
+  );
+  assert.equal(
+    create('hse_engineer', template, source, details, [
+      source,
+      { ...source, id, template_id: userId, state: 'draft' },
+    ]),
+    true,
+  );
+  for (const legacy_chain_version of [undefined, -1, 0, NaN])
+    assert.equal(
+      create(
+        'hse_engineer',
+        template,
+        { ...source, legacy_chain_version },
+        { ...details, legacy_chain_version },
+      ),
+      false,
+    );
+  assert.equal(
+    create('hse_engineer', template, source, { ...details, legacy_chain_version: 1 }),
+    false,
+  );
+  assert.equal(create('hse_engineer', template, { ...source, template_id: userId }), false);
+  assert.equal(
+    create('hse_engineer', template, source, { ...details, template_id: userId }),
+    false,
+  );
+  assert.equal(create('hse_engineer', template, source, { ...details, version_id: id }), false);
+  assert.equal(create('hse_engineer', template, source, { ...details, state: 'archived' }), false);
+  assert.equal(
+    create(
+      'hse_engineer',
+      template,
+      { ...source, version_number: undefined },
+      { ...details, version_number: undefined },
+    ),
+    false,
+  );
+  const draft = { ...source, state: 'draft' };
+  const draftDetails = { ...details, state: 'draft' };
+  assert.equal(
+    checklistModel.canPublishGenericChecklist('hse_engineer', template, draft, draftDetails),
+    true,
+  );
+  for (const state of ['published', 'archived'])
+    assert.equal(
+      checklistModel.canPublishGenericChecklist(
+        'hse_engineer',
+        template,
+        { ...draft, state },
+        { ...draftDetails, state },
+      ),
+      false,
+    );
+  assert.equal(
+    checklistModel.canPublishGenericChecklist(
+      'hse_engineer',
+      template,
+      { ...draft, legacy_chain_version: 2 },
+      { ...draftDetails, legacy_chain_version: 2 },
+    ),
+    false,
+  );
+  assert.equal(
+    checklistModel.canPublishGenericChecklist('hse_supervisor', template, draft, draftDetails),
+    false,
+  );
+  assert.equal(
+    checklistModel.canPublishGenericChecklist(null, template, draft, draftDetails),
+    false,
+  );
+  assert.equal(
+    checklistModel.canPublishGenericChecklist(
+      'hse_engineer',
+      { ...template, is_active: false },
+      draft,
+      draftDetails,
+    ),
+    false,
+  );
+});
+
+test('adjacent ordering produces complete UUID sequences without changing source identity or fields', () => {
+  const thirdId = '33333333-3333-4333-8333-333333333333';
+  const entries = [
+    { id, sort_order: 1 },
+    { id: userId, sort_order: 3 },
+    { id: thirdId, sort_order: 7 },
+  ];
+  const original = structuredClone(entries);
+  assert.deepEqual(checklistModel.moveChecklistId(entries, thirdId, -1), [id, thirdId, userId]);
+  assert.deepEqual(checklistModel.moveChecklistId(entries, id, 1), [userId, id, thirdId]);
+  assert.deepEqual(checklistModel.moveChecklistId(entries, userId, -1), [userId, id, thirdId]);
+  assert.deepEqual(checklistModel.moveChecklistId(entries, userId, 1), [id, thirdId, userId]);
+  assert.equal(checklistModel.moveChecklistId(entries, id, -1), null);
+  assert.equal(checklistModel.moveChecklistId(entries, thirdId, 1), null);
+  assert.equal(checklistModel.moveChecklistId([entries[0]], id, 1), null);
+  assert.deepEqual(entries, original);
+});
+
+test('ordering rejects missing, malformed and repeated UUIDs and invalid directions', () => {
+  const entries = [{ id }, { id: userId }];
+  for (const attempt of [
+    () => checklistModel.moveChecklistId(entries, 'missing', 1),
+    () => checklistModel.moveChecklistId(entries, id, 0),
+    () => checklistModel.moveChecklistId([{ id }, { id }], id, 1),
+    () => checklistModel.moveChecklistId([{ id: 'bad-id' }, { id }], id, -1),
+  ])
+    assert.throws(attempt, (error) => error.code === 'INVALID_INPUT');
+  assert.throws(
+    () => checklistModel.moveChecklistId([{ id }], userId, 1),
+    (error) => error.code === 'NOT_FOUND',
+  );
+  assert.throws(
+    () => checklistModel.moveChecklistId([], id, 1),
+    (error) => error.code === 'NOT_FOUND',
+  );
+  const mixedCaseId = 'abcdefab-cdef-4abc-8abc-abcdefabcdef';
+  assert.throws(
+    () =>
+      checklistModel.moveChecklistId(
+        [{ id: mixedCaseId }, { id: mixedCaseId.toUpperCase() }],
+        mixedCaseId,
+        1,
+      ),
+    (error) => error.code === 'INVALID_INPUT',
+  );
+});
+
+test('order comparisons detect gaps and stale collection changes while ignoring unrelated text edits', () => {
+  const entries = [
+    { id, sort_order: 1, name_en: 'Before' },
+    { id: userId, sort_order: 2 },
+  ];
+  assert.equal(checklistModel.hasChecklistOrderGaps(entries), false);
+  assert.equal(checklistModel.hasChecklistOrderGaps([]), false);
+  assert.equal(checklistModel.hasChecklistOrderGaps([{ id, sort_order: 3 }]), true);
+  assert.equal(
+    checklistModel.hasChecklistOrderGaps([
+      { id, sort_order: 1 },
+      { id: userId, sort_order: 3 },
+    ]),
+    true,
+  );
+  assert.equal(checklistModel.sameChecklistOrder(entries, structuredClone(entries)), true);
+  assert.equal(
+    checklistModel.sameChecklistOrder(entries, [{ ...entries[0], name_en: 'After' }, entries[1]]),
+    true,
+  );
+  assert.equal(checklistModel.sameChecklistOrder(entries, [...entries].reverse()), false);
+  assert.equal(checklistModel.sameChecklistOrder(entries, entries.slice(1)), false);
+  assert.equal(
+    checklistModel.sameChecklistOrder(entries, [{ ...entries[0], sort_order: 2 }, entries[1]]),
+    false,
+  );
+});
+
+test('equipment type fields reuse verified limits and required/code validation', () => {
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError('name_en', '   '),
+    'checklistCreate.required',
+  );
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError('code', 'A_type'),
+    'checklistCreate.codeFormat',
+  );
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError('code', 'a'),
+    'checklistCreate.codeFormat',
+  );
+  assert.equal(equipmentTypeModel.equipmentTypeFieldError('code', 'valid_type'), null);
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError('name_ar', 'a'.repeat(201)),
+    'checklistCreate.nameLength',
+  );
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError('description_en', 'a'.repeat(4001)),
+    'checklistCreate.descriptionLength',
+  );
+  assert.equal(equipmentTypeModel.equipmentTypeFieldError('description_ar', ''), null);
+  assert.equal(
+    equipmentTypeModel.equipmentTypeFieldError(
+      'name_en',
+      String.fromCodePoint(0x1f6e0).repeat(200),
+    ),
+    null,
+  );
+});
+
+test('equipment type metadata patches preserve identity and detect concurrent record changes', () => {
+  const record = {
+    id,
+    code: 'lifting_beam',
+    name_en: 'Beam',
+    name_ar: 'Name',
+    description_en: null,
+    description_ar: 'Description',
+    is_active: true,
+    updated_at: '2026-12-03T10:00:00Z',
+  };
+  const fields = {
+    ...equipmentTypeModel.equipmentTypeValues(record),
+    code: 'tampered',
+    name_en: '  New beam  ',
+    description_en: '   ',
+  };
+  assert.deepEqual(equipmentTypeModel.equipmentTypePatch(fields, record), { name_en: 'New beam' });
+  assert.deepEqual(
+    equipmentTypeModel.equipmentTypePatch(equipmentTypeModel.equipmentTypeValues(record), record),
+    {},
+  );
+  assert.deepEqual(equipmentTypeModel.equipmentTypeCreateInput(fields), {
+    code: 'tampered',
+    name_en: 'New beam',
+    name_ar: 'Name',
+    description_en: null,
+    description_ar: 'Description',
+    is_active: true,
+  });
+  assert.equal(equipmentTypeModel.sameEquipmentType(record, { ...record }), true);
+  for (const change of [
+    { updated_at: 'later' },
+    { name_en: 'Remote beam' },
+    { description_ar: null },
+    { is_active: false },
+    { id: userId },
+    { code: 'different' },
+  ])
+    assert.equal(equipmentTypeModel.sameEquipmentType(record, { ...record, ...change }), false);
+});
+
+test('equipment type local search matches code and names without mutating the list', () => {
+  const rows = [
+    { code: 'lifting_beam', name_en: 'Lifting beam', name_ar: '\u0639\u0627\u0631\u0636\u0629' },
+    { code: 'rope', name_en: 'Rope', name_ar: 'Other' },
+  ];
+  assert.deepEqual(equipmentTypeModel.filterEquipmentTypes(rows, '  LIFTING_BEAM '), [rows[0]]);
+  assert.deepEqual(
+    equipmentTypeModel.filterEquipmentTypes(rows, '\u0639\u0627\u0631\u0636\u0629'),
+    [rows[0]],
+  );
+  assert.deepEqual(equipmentTypeModel.filterEquipmentTypes(rows, ' beam '), [rows[0]]);
+  assert.deepEqual(equipmentTypeModel.filterEquipmentTypes(rows, 'missing'), []);
+  assert.deepEqual(equipmentTypeModel.filterEquipmentTypes(rows, '  '), rows);
+  assert.equal(rows.length, 2);
+});
+
+test('equipment type navigation is HSE-member accessible and stays separate from inventory', () => {
+  const page = navigation.getHSEPage('/hse/equipment-types');
+  assert.equal(page?.id, 'equipmentTypes');
+  assert.equal(page?.engineerOnly, undefined);
+  assert.equal(page?.to, '/hse/equipment-types');
+  assert.equal(navigation.getHSEPage('/hse/equipment-types-other'), undefined);
+  assert.equal(navigation.getHSEPage('/hse/chains')?.id, 'chains');
 });

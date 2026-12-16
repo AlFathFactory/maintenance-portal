@@ -938,3 +938,40 @@
     gap: 0.45rem;
   }
 }
+
+.inspection-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  border-inline-start: 4px solid #0b8577;
+  color: #23494e;
+  background: #eef6f7;
+}
+.inspection-checkpoint {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inspection-checkpoint legend {
+  max-width: 100%;
+}
+.inspection-result-options label {
+  min-height: 44px;
+  cursor: pointer;
+}
+.inspection-result-options label:focus-within {
+  outline: 2px solid #07685e;
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .inspection-result-options {
+    gap: 6px;
+  }
+  .inspection-result-options label {
+    padding-inline: 8px;
+    justify-content: center;
+    flex: 1 1 auto;
+  }
+}

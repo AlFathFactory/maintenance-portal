@@ -163,18 +163,48 @@
   flex-shrink: 0;
 }
 
+.hse-topbar-context > div {
+  min-width: 0;
+}
+
 .hse-breadcrumb {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 9px;
-  color: #6b8589;
+  gap: 2px 8px;
+  min-width: 0;
+  color: #536e72;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.6;
+}
+
+.hse-breadcrumb a,
+.hse-breadcrumb button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: #07685e;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .hse-breadcrumb [aria-current='page'] {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: #183e43;
+}
+
+.hse-back-arrow {
+  display: inline-block;
+}
+
+[dir='rtl'] .hse-back-arrow {
+  transform: scaleX(-1);
 }
 
 .hse-account {
@@ -217,6 +247,8 @@
 }
 
 .hse-page-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
   max-width: 780px;
 }
 
@@ -287,6 +319,12 @@
   outline-offset: 3px;
 }
 
+.hse-shell ~ .toast {
+  pointer-events: none;
+  max-width: calc(100vw - 44px);
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 900px) {
   .hse-shell {
     display: block;
@@ -300,7 +338,7 @@
     width: min(310px, 86vw);
     height: 100dvh;
     transform: translateX(-105%);
-    transition: transform 180ms ease;
+    visibility: hidden;
   }
 
   [dir='rtl'] .hse-sidebar {
@@ -309,7 +347,9 @@
 
   .hse-sidebar.hse-sidebar-open,
   [dir='rtl'] .hse-sidebar.hse-sidebar-open {
+    visibility: visible;
     transform: translateX(0);
+    transition: transform 180ms ease;
   }
 
   .hse-backdrop {
@@ -350,19 +390,20 @@
 
 @media (max-width: 600px) {
   .hse-topbar {
-    flex-wrap: nowrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
     min-height: 60px;
     padding: 7px 12px;
   }
 
-  .hse-topbar-context {
-    flex: 1 1 auto;
-    overflow: hidden;
+  .hse-topbar-context,
+  .hse-topbar-context > div {
+    display: contents;
   }
 
   .hse-topbar-actions {
-    flex: 0 0 auto;
+    grid-area: 1 / 2;
   }
 
   .hse-topbar-context,
@@ -375,27 +416,9 @@
     display: none;
   }
 
-  .hse-topbar-context > div {
-    min-width: 0;
-    overflow: hidden;
-  }
-
   .hse-breadcrumb {
-    display: block;
-    min-width: 0;
-    overflow: hidden;
-    font-size: 12px;
-    white-space: nowrap;
-  }
-
-  .hse-breadcrumb > span:not([aria-current='page']) {
-    display: none;
-  }
-
-  .hse-breadcrumb [aria-current='page'] {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    grid-column: 1 / -1;
+    gap: 0 6px;
   }
 
   .hse-logout {

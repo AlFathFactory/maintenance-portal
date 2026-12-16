@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Modal } from '../../../shared/ui/Modal';
 
 export function ChecklistDialog({
@@ -6,11 +6,13 @@ export function ChecklistDialog({
   subtitle,
   onClose,
   children,
+  fallbackFocusRef,
 }: {
   title: string;
   subtitle?: string;
   onClose(): void;
   children: ReactNode;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -45,8 +47,9 @@ export function ChecklistDialog({
     return () => {
       dialog.removeEventListener('keydown', trap);
       if (previous?.isConnected) previous.focus();
+      else fallbackFocusRef?.current?.focus();
     };
-  }, []);
+  }, [fallbackFocusRef]);
   return (
     <Modal title={title} subtitle={subtitle} onClose={onClose}>
       <div ref={content}>{children}</div>

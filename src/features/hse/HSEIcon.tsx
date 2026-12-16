@@ -60,6 +60,14 @@ export function HSEIcon({ name }: { name: HSEPageId }) {
           <path d="M2 20h20" />
         </>
       )}
+      {name === 'equipmentTypes' && (
+        <>
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+          <path d="M14 17.5h7M17.5 14v7" />
+        </>
+      )}
     </svg>
   );
 }

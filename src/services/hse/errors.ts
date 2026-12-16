@@ -43,14 +43,25 @@ export class HSEError extends Error {
   }
 }
 
+export function isHSEAccessError(cause: unknown): boolean {
+  return cause instanceof HSEError && (cause.code === 'UNAUTHORIZED' || cause.code === 'FORBIDDEN');
+}
+
 export function hseError(cause: unknown): HSEError {
   if (cause instanceof HSEError) return cause;
   const value = cause && typeof cause === 'object' ? cause : null;
   const code = value && 'code' in value ? String(value.code) : '';
   const message = value && 'message' in value ? String(value.message) : String(cause);
+  if (
+    code === 'PGRST301' ||
+    code === 'PGRST303' ||
+    ['bad_jwt', 'session_not_found', 'session_expired', 'refresh_token_not_found'].includes(code) ||
+    (value && 'name' in value && value.name === 'AuthSessionMissingError')
+  )
+    return new HSEError('UNAUTHORIZED', { cause });
   if (code === '42501' || /permission denied|row.level security/i.test(message))
     return new HSEError('FORBIDDEN', { cause });
-  if (code === 'PGRST116') return new HSEError('NOT_FOUND', { cause });
+  if (code === 'PGRST116' || code === 'P0002') return new HSEError('NOT_FOUND', { cause });
   if (code === '23505')
     return new HSEError(
       /tag|hse_chains_active_tag/i.test(message) ? 'DUPLICATE_TAG' : 'DUPLICATE_RECORD',
@@ -58,13 +69,24 @@ export function hseError(cause: unknown): HSEError {
     );
   if (/replacement|retired tag|archived predecessor/i.test(message))
     return new HSEError('INVALID_LINEAGE', { cause });
-  if (/immutable|cannot be edited|cannot be changed|cannot be removed|signed draft/i.test(message))
+  if (
+    /immutable|cannot be edited|cannot be changed|cannot be removed|signed draft|read-only|not an editable generic Draft/i.test(
+      message,
+    )
+  )
     return new HSEError('IMMUTABLE_RECORD', { cause });
   if (/all published checklist|fully completed checklist/i.test(message))
     return new HSEError('INCOMPLETE_INSPECTION', { cause });
   if (/must explicitly sign|attestation is required|signatures are mandatory/i.test(message))
     return new HSEError('MISSING_SIGNATURE', { cause });
-  if (code === '23503' || code === '23514' || code === '22P02')
+  if (
+    code === '23514' &&
+    /Only a Draft version|Draft checklist is not available|template not active|type (?:not found or )?inactive|must have a Published version|Default requires an active assignment|must be cloned from a published or archived version|Checklist must contain sections|Every checklist section must contain|ordering must be contiguous/i.test(
+      message,
+    )
+  )
+    return new HSEError('INVALID_STATE', { cause });
+  if (['23503', '23514', '22P02', '22023', '22003'].includes(code))
     return new HSEError('INVALID_INPUT', { cause });
   if (/fetch|network|ECONN|timeout/i.test(message)) return new HSEError('NETWORK_ERROR', { cause });
   if (/draft|pending|approved|active chain|published checklist/i.test(message))

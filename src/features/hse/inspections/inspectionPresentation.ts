@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { InspectionStatus } from '../../../domain/hse';
+import type { InspectionResultValue, InspectionStatus } from '../../../domain/hse';
 import { HSEError } from '../../../services/hse/errors';
 
 export const inspectionPageSize = 20;
@@ -17,19 +17,29 @@ export function inspectionNewPath(chainId?: string): string {
     ? `/hse/inspections/new?chainId=${encodeURIComponent(chainId)}`
     : '/hse/inspections/new';
 }
+export function resultLabel(value: InspectionResultValue | undefined, t: TFunction): string {
+  if (value === 'OK') return t('inspectionUI.ok');
+  if (value === 'Faulty') return t('inspectionUI.faulty');
+  if (value === 'N/A') return t('inspectionUI.notApplicable');
+  return t('inspectionUI.unanswered');
+}
 export function inspectionStatus(status: InspectionStatus, t: TFunction): string {
   return t(`inspectionUI.${status}`);
 }
 export function inspectionError(cause: unknown, t: TFunction): string {
+  return t(inspectionErrorKey(cause));
+}
+
+export function inspectionErrorKey(cause: unknown): string {
   if (cause instanceof HSEError) {
-    if (cause.code === 'FORBIDDEN') return t('errors.forbidden');
-    if (cause.code === 'UNAUTHORIZED') return t('auth.invalid');
-    if (cause.code === 'NETWORK_ERROR') return t('errors.network');
-    if (cause.code === 'SUPABASE_UNAVAILABLE') return t('errors.supabaseUnavailable');
-    if (cause.code === 'INCOMPLETE_INSPECTION') return t('inspectionUI.completeToSign');
-    if (cause.code === 'MISSING_SIGNATURE') return t('inspectionUI.submitFailed');
+    if (cause.code === 'FORBIDDEN') return 'errors.forbidden';
+    if (cause.code === 'UNAUTHORIZED') return 'hse.sessionExpired';
+    if (cause.code === 'NETWORK_ERROR') return 'errors.network';
+    if (cause.code === 'SUPABASE_UNAVAILABLE') return 'errors.supabaseUnavailable';
+    if (cause.code === 'INCOMPLETE_INSPECTION') return 'inspectionUI.completeToSign';
+    if (cause.code === 'MISSING_SIGNATURE') return 'inspectionUI.submitFailed';
     if (cause.code === 'INVALID_INPUT' || cause.code === 'INVALID_STATE')
-      return t('inspectionUI.failed');
+      return 'inspectionUI.failed';
   }
-  return t('inspectionUI.failed');
+  return 'inspectionUI.failed';
 }
